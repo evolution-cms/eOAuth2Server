@@ -1,0 +1,288 @@
+<?php
+
+declare(strict_types=1);
+
+namespace EvolutionCMS\eOpenAuthServer;
+
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
+use Symfony\Component\HttpFoundation\Response;
+
+final class Controller
+{
+    public function __construct(
+        private readonly Issuer $issuer,
+        private readonly ResourceRegistry $resources,
+        private readonly ClientRegistry $clients,
+        private readonly Credentials $credentials,
+    ) {
+    }
+
+    public function metadata(Request $request): JsonResponse
+    {
+        $issuer = $this->checkIssuer($request);
+        $methods = ['none', 'client_secret_basic', 'client_secret_post'];
+
+        return $this->discovery([
+            'issuer' => $issuer,
+            'authorization_endpoint' => $issuer . '/oauth/authorize',
+            'token_endpoint' => $issuer . '/oauth/token',
+            'revocation_endpoint' => $issuer . '/oauth/revoke',
+            'response_types_supported' => ['code'],
+            'response_modes_supported' => ['query'],
+            'grant_types_supported' => ['authorization_code', 'refresh_token'],
+            'code_challenge_methods_supported' => ['S256'],
+            'token_endpoint_auth_methods_supported' => $methods,
+            'revocation_endpoint_auth_methods_supported' => $methods,
+            'authorization_response_iss_parameter_supported' => true,
+        ]);
+    }
+
+    public function resource(Request $request, string $path): JsonResponse
+    {
+        $issuer = $this->checkIssuer($request);
+        $path = '/' . $path;
+        $resource = $this->resources->find($path);
+        abort_if($resource === null, 404);
+
+        return $this->discovery([
+            'resource' => $issuer . $path,
+            'authorization_servers' => [$issuer],
+            'resource_name' => $resource['name'],
+            'scopes_supported' => array_keys($resource['scopes']),
+            'bearer_methods_supported' => ['header'],
+        ]);
+    }
+
+    public function authorize(Request $request): Response
+    {
+        $issuer = $this->checkIssuer($request);
+        $params = $request->query();
+        $clientId = $this->field($params, 'client_id', 191);
+        $redirect = $this->field($params, 'redirect_uri', 2000);
+        $client = $clientId === null ? null : $this->clients->find($clientId);
+        if ($client === null || $redirect === null || !$this->clients->allowsRedirect($client, $redirect)) {
+            return $this->page(['error' => 'The client or callback URL is not registered.'], 400);
+        }
+
+        $state = $this->field($params, 'state', 2048);
+        $resourceUri = $this->field($params, 'resource', 2048);
+        $path = $resourceUri !== null && str_starts_with($resourceUri, $issuer . '/')
+            ? substr($resourceUri, strlen($issuer)) : '';
+        $resource = $this->resources->find($path);
+        $challenge = $this->field($params, 'code_challenge', 43);
+        $rawQuery = (string)$request->server->get('QUERY_STRING', '');
+        if ($resource === null || $this->repeatedResource($rawQuery)) {
+            return $this->callback($redirect, $issuer, $state, ['error' => 'invalid_target']);
+        }
+        if (($params['response_type'] ?? null) !== 'code' || ($params['code_challenge_method'] ?? null) !== 'S256'
+            || $challenge === null || !preg_match('~^[A-Za-z0-9_-]{43}$~D', $challenge)) {
+            return $this->callback($redirect, $issuer, $state, ['error' => 'invalid_request']);
+        }
+
+        $requested = $this->field($params, 'scope', 1024);
+        $scopes = $requested === null ? $resource['defaultScopes'] : explode(' ', trim($requested));
+        $scopes = array_values(array_unique(array_filter($scopes, static fn(string $scope): bool => $scope !== 'offline_access')));
+        if ($scopes === [] || array_diff($scopes, array_keys($resource['scopes']))) {
+            return $this->callback($redirect, $issuer, $state, ['error' => 'invalid_scope']);
+        }
+
+        $userId = !empty($_SESSION['mgrValidated']) ? (int)($_SESSION['mgrInternalKey'] ?? 0) : 0;
+        if ($userId < 1) {
+            return $this->page([
+                'client' => $client['name'],
+                'manager' => defined('EVO_MANAGER_URL') ? EVO_MANAGER_URL : '/manager/',
+            ]);
+        }
+        if (array_diff($scopes, ($resource['allowedScopes'])($userId))) {
+            return $this->callback($redirect, $issuer, $state, ['error' => 'access_denied']);
+        }
+
+        $consentKey = hash('sha256', $rawQuery);
+        $session = $request->session();
+        if ($request->isMethod('POST')) {
+            $pending = $session->pull('eoas.consent.' . $consentKey);
+            $nonce = $request->request->get('nonce');
+            if (!is_array($pending) || !is_string($nonce) || $pending['user'] !== $userId
+                || $pending['expires'] <= time() || !hash_equals($pending['nonce'], $nonce)) {
+                return $this->page(['error' => 'This approval expired. Reload the request to continue.'], 400);
+            }
+            if ($request->request->get('decision') !== 'allow') {
+                return $this->callback($redirect, $issuer, $state, ['error' => 'access_denied']);
+            }
+
+            $code = $this->credentials->code([
+                'client_id' => $clientId,
+                'user_id' => $userId,
+                'resource' => $resourceUri,
+                'scopes' => implode(' ', $scopes),
+            ], $redirect, $challenge);
+
+            return $this->callback($redirect, $issuer, $state, ['code' => $code]);
+        }
+
+        $nonce = bin2hex(random_bytes(32));
+        $session->put('eoas.consent', [$consentKey => ['nonce' => $nonce, 'user' => $userId, 'expires' => time() + 600]]);
+
+        return $this->page([
+            'client' => $client['name'],
+            'host' => parse_url($redirect, PHP_URL_HOST),
+            'resourceName' => $resource['name'],
+            'scopes' => array_intersect_key($resource['scopes'], array_flip($scopes)),
+            'nonce' => $nonce,
+        ]);
+    }
+
+    public function token(Request $request): JsonResponse
+    {
+        $this->checkIssuer($request);
+
+        try {
+            $client = $this->authenticate($request);
+            $params = $request->request->all();
+            $kind = match ($params['grant_type'] ?? null) {
+                'authorization_code' => 'code',
+                'refresh_token' => 'refresh',
+                default => throw new OAuthError('unsupported_grant_type'),
+            };
+            $secret = $this->field($params, $kind === 'code' ? 'code' : 'refresh_token', 256);
+            if ($secret === null || $this->repeatedResource($request->getContent())
+                || (array_key_exists('resource', $params) && $this->field($params, 'resource', 2048) === null)) {
+                throw new OAuthError('invalid_request');
+            }
+
+            return $this->json($this->credentials->exchange(
+                $kind, $secret, $client, $this->field($params, 'resource', 2048),
+                $this->field($params, 'redirect_uri', 2000), $this->field($params, 'code_verifier', 128),
+            ));
+        } catch (OAuthError $error) {
+            return $this->oauthError($error);
+        }
+    }
+
+    public function revoke(Request $request): JsonResponse
+    {
+        $this->checkIssuer($request);
+        try {
+            $client = $this->authenticate($request);
+            $secret = $this->field($request->request->all(), 'token', 256);
+            if ($secret === null) {
+                throw new OAuthError('invalid_request');
+            }
+            $this->credentials->revoke($secret, $client);
+
+            return $this->json((object)[]);
+        } catch (OAuthError $error) {
+            return $this->oauthError($error);
+        }
+    }
+
+    private function authenticate(Request $request): string
+    {
+        if ($request->getContentTypeFormat() !== 'form') {
+            throw new OAuthError('invalid_request');
+        }
+        $key = 'eoas.token.' . hash('sha256', (string)$request->server->get('REMOTE_ADDR'));
+        if (RateLimiter::tooManyAttempts($key, 120)) {
+            throw new OAuthError('temporarily_unavailable', 429);
+        }
+        RateLimiter::hit($key, 60);
+
+        $params = $request->request->all();
+        $id = $this->field($params, 'client_id', 191);
+        $secret = $this->field($params, 'client_secret', 2048);
+        $method = $secret === null ? 'none' : 'client_secret_post';
+        $authorization = (string)$request->headers->get('Authorization', '');
+        if ($authorization !== '') {
+            $decoded = preg_match('~^Basic ([A-Za-z0-9+/=]+)$~iD', $authorization, $matches)
+                ? base64_decode($matches[1], true) : false;
+            if ($decoded === false || !str_contains($decoded, ':') || $secret !== null) {
+                throw new OAuthError('invalid_client', 401);
+            }
+            [$basicId, $secret] = array_map('urldecode', explode(':', $decoded, 2));
+            if ($id !== null && $id !== $basicId) {
+                throw new OAuthError('invalid_client', 401);
+            }
+            $id = $basicId;
+            $method = 'client_secret_basic';
+        }
+
+        $client = $id === null ? null : $this->clients->find($id);
+        if ($client === null || !in_array($method, $client['auth_methods'], true)
+            || ($method !== 'none' && !password_verify((string)$secret, $client['secret_hash']))) {
+            throw new OAuthError('invalid_client', 401);
+        }
+
+        return $id;
+    }
+
+    private function field(array $params, string $key, int $maxLength): ?string
+    {
+        $value = $params[$key] ?? null;
+
+        return is_string($value) && $value !== '' && strlen($value) <= $maxLength ? $value : null;
+    }
+
+    private function repeatedResource(string $encoded): bool
+    {
+        $count = 0;
+        foreach (explode('&', $encoded) as $parameter) {
+            if (urldecode(explode('=', $parameter, 2)[0]) === 'resource' && ++$count > 1) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function checkIssuer(Request $request): string
+    {
+        $issuer = $this->issuer->origin();
+        abort_if($issuer === null, 503);
+        abort_unless($this->issuer->matches($request), 404);
+
+        return $issuer;
+    }
+
+    private function callback(string $redirect, string $issuer, ?string $state, array $result): Response
+    {
+        $fields = $result + ['iss' => $issuer];
+        if ($state !== null) {
+            $fields['state'] = $state;
+        }
+
+        return redirect()->away($redirect . (str_contains($redirect, '?') ? '&' : '?') . http_build_query($fields, '', '&', PHP_QUERY_RFC3986))
+            ->withHeaders(['Cache-Control' => 'no-store', 'Referrer-Policy' => 'no-referrer']);
+    }
+
+    private function page(array $data, int $status = 200): Response
+    {
+        return response()->view('eOpenAuthServer::consent', $data, $status, [
+            'Cache-Control' => 'no-store',
+            'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
+            'Referrer-Policy' => 'no-referrer',
+            'X-Frame-Options' => 'DENY',
+        ]);
+    }
+
+    private function discovery(array $body): JsonResponse
+    {
+        return new JsonResponse($body, 200, ['Cache-Control' => 'public, max-age=300', 'Access-Control-Allow-Origin' => '*']);
+    }
+
+    private function oauthError(OAuthError $error): JsonResponse
+    {
+        $response = $this->json(['error' => $error->error], $error->status);
+        if ($error->status === 401) {
+            $response->headers->set('WWW-Authenticate', 'Basic realm="OAuth"');
+        }
+
+        return $response;
+    }
+
+    private function json(array|object $body, int $status = 200): JsonResponse
+    {
+        return new JsonResponse($body, $status, ['Cache-Control' => 'no-store', 'Pragma' => 'no-cache']);
+    }
+}

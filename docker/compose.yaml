@@ -1,0 +1,12 @@
+services:
+  evo:
+    image: ${EOAS_DEMO_IMAGE:-eopenauthserver-stand:dev}
+    build: .
+    ports:
+      - "127.0.0.1:${EOAS_DEMO_PORT:-8399}:80"
+    environment:
+      EOAS_DEMO_PORT: ${EOAS_DEMO_PORT:-8399}
+    volumes:
+      - ..:/eoas:ro
+      - ${EMCP_SOURCE:?Set EMCP_SOURCE to the eMCP OAuth checkout}:/emcp:ro
+    entrypoint: ["bash", "/eoas/docker/entrypoint.sh"]

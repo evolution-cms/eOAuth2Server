@@ -1,0 +1,21 @@
+services:
+  evo:
+    environment:
+      EOAS_TEST_DB_HOST: db
+      EOAS_TEST_DB_DRIVER: ${EOAS_TEST_DB_DRIVER:-mysql}
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: ${EOAS_TEST_DB_IMAGE:?Set EOAS_TEST_DB_IMAGE to a MySQL or MariaDB image}
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_520_ci"]
+    environment:
+      MYSQL_DATABASE: evolution
+      MYSQL_USER: evolution
+      MYSQL_PASSWORD: eoas-demo-db
+      MYSQL_ROOT_PASSWORD: eoas-demo-root
+    healthcheck:
+      test: ["CMD-SHELL", "admin=$$(command -v mariadb-admin || command -v mysqladmin) && $$admin ping -h 127.0.0.1 --silent"]
+      interval: 3s
+      timeout: 5s
+      retries: 30

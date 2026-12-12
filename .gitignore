@@ -1,0 +1,8 @@
+tmp/
+vendor/
+composer.lock
+.phpunit.cache/
+*.pem
+*.key
+docker/.data/
+__pycache__/

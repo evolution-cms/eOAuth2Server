@@ -1,0 +1,17 @@
+{
+  "name": "evolution-cms/eopenauthserver",
+  "description": "OAuth authorization for Evolution CMS resources",
+  "license": "GPL-3.0-or-later",
+  "type": "evolutioncms-plugin",
+  "require": {
+    "php": "^8.3",
+    "evolution-cms/evolution": "^3.5.11"
+  },
+  "autoload": {
+    "psr-4": { "EvolutionCMS\\eOpenAuthServer\\": "src/" }
+  },
+  "scripts": { "test": "php tests/CredentialsTest.php" },
+  "extra": {
+    "laravel": { "providers": ["EvolutionCMS\\eOpenAuthServer\\eOpenAuthServerServiceProvider"] }
+  }
+}

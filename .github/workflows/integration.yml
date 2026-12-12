@@ -1,0 +1,82 @@
+name: Integration
+
+# Runs the Docker stand (Evo 3.5.12, this server, eMCP) and its OAuth smoke test against a pinned eMCP
+# revision, so a green run names exactly the two revisions that work together.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # eMCP with OAuth support: evolution-cms/evo-mcp#19. Move both together when either PR changes.
+  EMCP_REPOSITORY: elcreator/evo-mcp
+  EMCP_REF: 8dcc934e0efa5de82969cdda50145584180808f8
+
+jobs:
+  stand:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout eOAuth2Server
+        uses: actions/checkout@v4
+        with:
+          # the PR head itself, not GitHub's merge commit, so the run names the revision being merged
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: eoas
+
+      - name: Checkout eMCP at the pinned revision
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.EMCP_REPOSITORY }}
+          ref: ${{ env.EMCP_REF }}
+          path: emcp
+
+      - name: Revisions under test
+        run: |
+          {
+            echo "eOAuth2Server: $(git -C eoas rev-parse HEAD)"
+            echo "eMCP (${EMCP_REPOSITORY}): $(git -C emcp rev-parse HEAD)"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Start the stand
+        working-directory: eoas/docker
+        env:
+          EMCP_SOURCE: ${{ github.workspace }}/emcp
+        run: |
+          docker compose up -d --build
+          for _ in $(seq 1 90); do
+            if curl -fsS -o /dev/null http://127.0.0.1:8399/.well-known/oauth-authorization-server; then
+              exit 0
+            fi
+            sleep 5
+          done
+          docker compose logs --tail=200
+          exit 1
+
+      - name: Credential tests
+        working-directory: eoas/docker
+        env:
+          EMCP_SOURCE: ${{ github.workspace }}/emcp
+        run: docker compose exec -T -e EVO_CORE_AUTOLOAD=/var/www/html/core/vendor/autoload.php evo php /eoas/tests/CredentialsTest.php
+
+      - name: OAuth and MCP smoke test
+        run: python3 eoas/docker/smoke.py | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Stand logs
+        if: failure()
+        working-directory: eoas/docker
+        env:
+          EMCP_SOURCE: ${{ github.workspace }}/emcp
+        run: docker compose logs --tail=300
+
+      - name: Stop the stand
+        if: always()
+        working-directory: eoas/docker
+        env:
+          EMCP_SOURCE: ${{ github.workspace }}/emcp
+        run: docker compose down -v
