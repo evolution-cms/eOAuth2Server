@@ -44,6 +44,7 @@ verify(!$clients->allowsRedirect($clients->find($foreign['client_id']), 'https:/
     'A stored callback still has to belong to the application');
 
 migrate('2026_12_09_000001_create_eoas_credentials');
+migrate('2026_12_15_000003_add_eoas_credentials_usage');
 $credentials = new Credentials();
 $resource = 'https://site.example.test/mcp/content';
 $code = $credentials->code(['client_id' => $public['client_id'], 'user_id' => 7, 'resource' => $resource, 'scopes' => 'mcp:read'],

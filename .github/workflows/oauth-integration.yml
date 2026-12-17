@@ -49,7 +49,7 @@ jobs:
         run: |
           curl --retry 90 --retry-delay 2 --retry-all-errors --fail --silent --show-error \
             http://127.0.0.1:8399/.well-known/oauth-authorization-server > /dev/null
-          for test in AppCatalog ClientDocumentFetcher ClientDocuments ClientRegistration ClientRegistry Credentials; do
+          for test in AppCatalog ClientDocumentFetcher ClientDocuments ClientRegistration ClientRegistry Connections Consent Credentials; do
             docker compose exec -T -e EVO_CORE_AUTOLOAD=/var/www/html/core/vendor/autoload.php evo php "/eoas/tests/${test}Test.php"
           done
           python3 docker/smoke.py

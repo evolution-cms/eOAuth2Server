@@ -24,7 +24,7 @@ callback = "http://127.0.0.1:8390/callback"
 def request(url, data=None, headers=None, status=200):
     headers = dict(headers or {})
     if isinstance(data, dict):
-        data = urllib.parse.urlencode(data).encode()
+        data = urllib.parse.urlencode(data, doseq=True).encode()
         headers.setdefault("Content-Type", "application/x-www-form-urlencoded")
     req = urllib.request.Request(url, data=data, headers=headers)
     try:
@@ -66,7 +66,7 @@ assert nonce, "Evo manager session did not reach the OAuth consent page"
 request(authorize, {"nonce": "bad", "decision": "allow"}, status=400)
 page = request(authorize)[1]
 nonce = re.search(r'name="nonce" value="([a-f0-9]+)"', page).group(1)
-headers, _ = request(authorize, {"nonce": nonce, "decision": "allow"}, status=302)
+headers, _ = request(authorize, {"nonce": nonce, "decision": "allow", "scopes[]": ["mcp:read", "mcp:call"]}, status=302)
 returned = urllib.parse.parse_qs(urllib.parse.urlparse(headers["Location"]).query)
 assert returned["state"] == [state] and returned["iss"] == [base]
 
@@ -94,7 +94,7 @@ query.update(client_id="demo-confidential", scope="mcp:read mcp:call mcp:write")
 authorize = server["authorization_endpoint"] + "?" + urllib.parse.urlencode(query)
 page = request(authorize)[1]
 nonce = re.search(r'name="nonce" value="([a-f0-9]+)"', page).group(1)
-headers, _ = request(authorize, {"nonce": nonce, "decision": "allow"}, status=302)
+headers, _ = request(authorize, {"nonce": nonce, "decision": "allow", "scopes[]": ["mcp:read", "mcp:call", "mcp:write"]}, status=302)
 confidential_code = urllib.parse.parse_qs(urllib.parse.urlparse(headers["Location"]).query)["code"][0]
 payload.update(client_id="demo-confidential", code=confidential_code)
 assert json.loads(request(token_endpoint, payload, status=401)[1])["error"] == "invalid_client"

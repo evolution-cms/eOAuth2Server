@@ -18,6 +18,8 @@
       "php tests/ClientDocumentsTest.php",
       "php tests/ClientRegistrationTest.php",
       "php tests/ClientRegistryTest.php",
+      "php tests/ConnectionsTest.php",
+      "php tests/ConsentTest.php",
       "php tests/CredentialsTest.php"
     ]
   },

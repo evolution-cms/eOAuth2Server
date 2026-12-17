@@ -98,59 +98,85 @@ final class Controller
         }
 
         $requested = $this->field($params, 'scope', 1024);
-        $scopes = $requested === null ? $resource['defaultScopes'] : explode(' ', trim($requested));
-        $scopes = array_values(array_unique(array_filter($scopes, static fn(string $scope): bool => $scope !== 'offline_access')));
-        if ($scopes === [] || array_diff($scopes, array_keys($resource['scopes']))) {
+        $requested = $requested === null ? null : array_diff(explode(' ', trim($requested)), ['offline_access']);
+        if ($requested === [] || array_diff($requested ?? [], array_keys($resource['scopes']))) {
             return $this->callback($redirect, $issuer, $state, ['error' => 'invalid_scope']);
         }
 
+        $signIn = ($request->request->all()['decision'] ?? null) === 'sign_in';
         $userId = !empty($_SESSION['mgrValidated']) ? (int)($_SESSION['mgrInternalKey'] ?? 0) : 0;
         if ($userId < 1) {
-            return $this->page([
-                'client' => $client['name'],
-                'manager' => defined('EVO_MANAGER_URL') ? EVO_MANAGER_URL : '/manager/',
-            ]);
+            $manager = defined('EVO_MANAGER_URL') ? EVO_MANAGER_URL : '/manager/';
+            if ($signIn) {
+                SignInReturn::remember($rawQuery);
+
+                return $this->redirect($manager);
+            }
+
+            return $this->page(['client' => $client['name'], 'signIn' => true], 200, $manager);
         }
-        if (array_diff($scopes, ($resource['allowedScopes'])($userId))) {
+        SignInReturn::forget();
+        // The manager chooses among everything the account may grant; what the client asked for is only marked.
+        $available = array_intersect_key($resource['scopes'], array_flip(($resource['allowedScopes'])($userId)));
+        if ($available === []) {
             return $this->callback($redirect, $issuer, $state, ['error' => 'access_denied']);
         }
 
         $consentKey = hash('sha256', $rawQuery);
         $session = $request->session();
-        if ($request->isMethod('POST')) {
+        $checked = $resource['defaultScopes'];
+        $empty = false;
+        // A sign-in button pressed after signing in elsewhere simply opens the approval.
+        if ($request->isMethod('POST') && !$signIn) {
+            $form = $request->request->all();
             $pending = $session->pull('eoas.consent.' . $consentKey);
-            $nonce = $request->request->get('nonce');
+            $nonce = $form['nonce'] ?? null;
             if (!is_array($pending) || !is_string($nonce) || $pending['user'] !== $userId
                 || $pending['expires'] <= time() || !hash_equals($pending['nonce'], $nonce)) {
                 return $this->page(['error' => 'This approval expired. Reload the request to continue.'], 400);
             }
-            if ($request->request->get('decision') !== 'allow') {
+            if (($form['decision'] ?? null) !== 'allow') {
                 return $this->callback($redirect, $issuer, $state, ['error' => 'access_denied']);
             }
-
-            if (!$this->clients->keep($clientId)) {
-                return $this->page(['error' => 'The client or callback URL is not registered.'], 400);
+            $chosen = $form['scopes'] ?? [];
+            if (!is_array($chosen) || array_filter($chosen, static fn(mixed $scope): bool => !is_string($scope) || !isset($available[$scope]))) {
+                return $this->page(['error' => 'A chosen permission is not available to your account. Reload the request to continue.'], 400);
             }
-            $code = $this->credentials->code([
-                'client_id' => $clientId,
-                'user_id' => $userId,
-                'resource' => $resourceUri,
-                'scopes' => implode(' ', $scopes),
-            ], $redirect, $challenge);
+            if ($chosen !== []) {
+                if (!$this->clients->keep($clientId)) {
+                    return $this->page(['error' => 'The client or callback URL is not registered.'], 400);
+                }
+                $code = $this->credentials->code([
+                    'client_id' => $clientId,
+                    'user_id' => $userId,
+                    'resource' => $resourceUri,
+                    'scopes' => implode(' ', array_intersect(array_keys($available), $chosen)),
+                ], $redirect, $challenge);
 
-            return $this->callback($redirect, $issuer, $state, ['code' => $code]);
+                return $this->callback($redirect, $issuer, $state, ['code' => $code]);
+            }
+            $checked = [];
+            $empty = true;
         }
 
         $nonce = bin2hex(random_bytes(32));
         $session->put('eoas.consent', [$consentKey => ['nonce' => $nonce, 'user' => $userId, 'expires' => time() + 600]]);
 
+        $host = (string)parse_url($redirect, PHP_URL_HOST);
+        $selfName = in_array($client['kind'] ?? null, ['dcr', 'cimd'], true) ? $client['client_name'] : '';
+
         return $this->page([
             'client' => $client['name'],
-            'host' => parse_url($redirect, PHP_URL_HOST),
+            'selfName' => $selfName !== $client['name'] ? $selfName : '',
+            'host' => $host,
+            'loopback' => CallbackPattern::isLoopback($host),
             'resourceName' => $resource['name'],
-            'scopes' => array_intersect_key($resource['scopes'], array_flip($scopes)),
+            'scopes' => $available,
+            'checked' => $checked,
+            'requested' => $requested ?? [],
+            'empty' => $empty,
             'nonce' => $nonce,
-        ]);
+        ], $empty ? 422 : 200, $redirect);
     }
 
     public function token(Request $request): JsonResponse
@@ -296,15 +322,24 @@ final class Controller
             $fields['state'] = $state;
         }
 
-        return redirect()->away($redirect . (str_contains($redirect, '?') ? '&' : '?') . http_build_query($fields, '', '&', PHP_QUERY_RFC3986))
-            ->withHeaders(['Cache-Control' => 'no-store', 'Referrer-Policy' => 'no-referrer']);
+        return $this->redirect($redirect . (str_contains($redirect, '?') ? '&' : '?') . http_build_query($fields, '', '&', PHP_QUERY_RFC3986));
     }
 
-    private function page(array $data, int $status = 200): Response
+    private function redirect(string $url): Response
     {
+        return redirect()->away($url)->withHeaders(['Cache-Control' => 'no-store', 'Referrer-Policy' => 'no-referrer']);
+    }
+
+    /** $target is where the form leads after its redirect. */
+    private function page(array $data, int $status = 200, string $target = ''): Response
+    {
+        // Chrome applies form-action to every redirect after a form, and an app may redirect further from its callback.
+        $scheme = parse_url($target, PHP_URL_SCHEME);
+        $targets = "'self'" . (in_array($scheme, ['http', 'https'], true) ? " $scheme:" : '');
+
         return response()->view('eOpenAuthServer::consent', $data, $status, [
             'Cache-Control' => 'no-store',
-            'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
+            'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action $targets; base-uri 'none'",
             'Referrer-Policy' => 'no-referrer',
             'X-Frame-Options' => 'DENY',
         ]);

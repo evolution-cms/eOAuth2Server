@@ -44,6 +44,11 @@ final class CallbackPattern
         return strlen($host) <= 253 && preg_match('~^' . self::HOST . '$~D', $host) === 1;
     }
 
+    public static function isLoopback(string $host): bool
+    {
+        return in_array(strtolower($host), self::LOOPBACK, true);
+    }
+
     public function isExact(): bool
     {
         return $this->wildcards === 0;

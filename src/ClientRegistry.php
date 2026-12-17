@@ -37,6 +37,21 @@ final class ClientRegistry
         return $app === null ? null : self::validated(['name' => $app['name'], 'app' => $app] + $client);
     }
 
+    /** Names a stored client for its owner, even while its application is disabled. Grants nothing: use find() for that. */
+    public function describe(string $id): ?array
+    {
+        $clients = self::configured();
+        if (array_key_exists($id, $clients)) {
+            $name = is_array($clients[$id]) ? $clients[$id]['name'] ?? null : null;
+
+            return is_string($name) ? ['app' => null, 'name' => $name] : null;
+        }
+        $client = $this->store->find($id);
+        $app = $client === null ? null : $this->apps->all()[$client['app_key']] ?? null;
+
+        return $app === null ? null : ['app' => $app['key'], 'name' => $app['name']];
+    }
+
     /**
      * Creates a confidential client for an application. Without explicit callbacks it gets the exact ones of the application.
      * The returned secret is not stored and cannot be shown again.

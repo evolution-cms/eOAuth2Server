@@ -11,7 +11,8 @@ use Illuminate\Http\Request;
 
 require __DIR__ . '/bootstrap.php';
 
-$connection = boot(['2026_12_09_000001_create_eoas_credentials', '2026_12_15_000001_create_eoas_apps_and_clients'])->getConnection();
+$connection = boot(['2026_12_09_000001_create_eoas_credentials', '2026_12_15_000003_add_eoas_credentials_usage',
+    '2026_12_15_000001_create_eoas_apps_and_clients'])->getConnection();
 $controller = app(Controller::class);
 $apps = new AppCatalog();
 $origin = 'https://site.example.test';

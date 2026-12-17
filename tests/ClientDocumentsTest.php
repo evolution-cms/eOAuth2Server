@@ -19,7 +19,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 require __DIR__ . '/bootstrap.php';
 
-$connection = boot(['2026_12_09_000001_create_eoas_credentials'])->getConnection();
+$connection = boot(['2026_12_09_000001_create_eoas_credentials', '2026_12_15_000003_add_eoas_credentials_usage'])->getConnection();
 
 // The host serves one document per URL; "requests" counts the downloads.
 $host = new class {

@@ -28,6 +28,25 @@ A chat can also use the HTTPS URL of its [client ID metadata document](https://d
 - The last valid copy is kept for 5 minutes to 24 hours, depending on the HTTP cache headers. If a later download fails, the server keeps using that copy and tries again after a minute. One address can cause 10 downloads a minute.
 - For local development, `dev.allow_http_loopback` also allows `http://127.0.0.1` and `http://localhost` documents if an application lists that host.
 
+## Approval and connections
+
+The approval page shows every permission that the signed-in manager can grant for the resource. The default ones are ticked; permissions that the app asked for are only marked as requested. The token gets exactly what the manager ticked, and its `scope` says so.
+
+- The page names the application from the allowlist and the host of the callback. The name that a client gives itself is shown separately as unverified.
+- After signing in to the manager, the browser returns to the approval page. Only the query of a checked request is kept in the session, for 10 minutes, so the return address is always the site's own approval page.
+- Each approval is a separate connection of one manager. Other managers, and other chats of the same manager, keep their own permissions and tokens.
+- Credentials are removed 30 days after they expire.
+
+Other packages can list and end connections:
+
+```php
+$connections = app(\EvolutionCMS\eOpenAuthServer\Connections::class);
+$connections->forUser($userId);                 // list of arrays, newest first
+$connections->revokeForUser($userId, $family);  // false if this manager has no such live connection
+```
+
+An entry has `family`, `client_id`, `app` (null for a client from the site configuration or a removed one), `app_name`, `host`, `resource`, `scopes`, `connected_at`, `last_used_at` (null if never used) and `expires_at`. Times are Unix timestamps. Connections of a disabled application are listed too.
+
 ## Connect ChatGPT Web
 
 ChatGPT Web remains unverified until a predefined client completes the flow on a publicly reachable HTTPS staging site.
@@ -35,7 +54,7 @@ ChatGPT Web remains unverified until a predefined client completes the flow on a
 1. Install `evolution-cms/eopenauthserver` and the OAuth-enabled build of `evolution-cms/emcp` in Evo 3.5.11 or later. Run `php artisan migrate` from the site's `core` directory. [Companion eMCP pull request](https://github.com/evolution-cms/evo-mcp/pull/19)
 2. Set `issuer` to the site's public HTTPS origin in the Evo `cms.settings.eOpenAuthServer` configuration. Register a confidential client for the exact redirect URI shown by ChatGPT. Use `password_hash($secret, PASSWORD_DEFAULT)` to generate `secret_hash`. Store the hash in site configuration and give the original secret only to the client.
 3. Configure the web server to route the OAuth discovery URLs to Evo. Verify that `/.well-known/oauth-authorization-server` returns the configured `issuer` and that an unauthenticated request to `/mcp/content` advertises its protected resource metadata.
-4. In ChatGPT's custom MCP app setup, use `https://your-site.example/mcp/content`, select OAuth and provide the registered client ID and secret. When ChatGPT opens the approval page, sign in through the Evo manager, return to the approval page and grant the requested permissions.
+4. In ChatGPT's custom MCP app setup, use `https://your-site.example/mcp/content`, select OAuth and provide the registered client ID and secret. When ChatGPT opens the approval page, sign in through the Evo manager and choose the permissions to grant.
 
 Example site configuration in `core/custom/config/cms/settings/eOpenAuthServer.php`:
 

@@ -64,7 +64,7 @@ jobs:
         env:
           EMCP_SOURCE: ${{ github.workspace }}/emcp
         run: |
-          for test in AppCatalog ClientDocumentFetcher ClientDocuments ClientRegistration ClientRegistry Credentials; do
+          for test in AppCatalog ClientDocumentFetcher ClientDocuments ClientRegistration ClientRegistry Connections Consent Credentials; do
             docker compose exec -T -e EVO_CORE_AUTOLOAD=/var/www/html/core/vendor/autoload.php evo php "/eoas/tests/${test}Test.php"
           done
 
