@@ -13,6 +13,7 @@
   },
   "scripts": {
     "test": [
+      "php tests/AccessPageTest.php",
       "php tests/AppCatalogTest.php",
       "php tests/ClientDocumentFetcherTest.php",
       "php tests/ClientDocumentsTest.php",
@@ -20,7 +21,10 @@
       "php tests/ClientRegistryTest.php",
       "php tests/ConnectionsTest.php",
       "php tests/ConsentTest.php",
-      "php tests/CredentialsTest.php"
+      "php tests/CredentialsTest.php",
+      "php tests/EvoQueryTest.php",
+      "php tests/ManualClientsTest.php",
+      "php tests/TrailingSlashTest.php"
     ]
   },
   "extra": {

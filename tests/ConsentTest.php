@@ -7,18 +7,10 @@ use EvolutionCMS\eOpenAuthServer\Connections;
 use EvolutionCMS\eOpenAuthServer\Controller;
 use EvolutionCMS\eOpenAuthServer\ResourceRegistry;
 use EvolutionCMS\eOpenAuthServer\SignInReturn;
-use Illuminate\Contracts\Routing\ResponseFactory;
-use Illuminate\Events\Dispatcher;
-use Illuminate\Filesystem\Filesystem;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Session\ArraySessionHandler;
 use Illuminate\Session\Store;
-use Illuminate\View\Compilers\BladeCompiler;
-use Illuminate\View\Engines\CompilerEngine;
-use Illuminate\View\Engines\EngineResolver;
-use Illuminate\View\Factory;
-use Illuminate\View\FileViewFinder;
 use Symfony\Component\HttpFoundation\Response;
 
 require __DIR__ . '/bootstrap.php';
@@ -26,25 +18,7 @@ require __DIR__ . '/bootstrap.php';
 $connection = boot(['2026_12_09_000001_create_eoas_credentials', '2026_12_15_000001_create_eoas_apps_and_clients',
     '2026_12_15_000002_add_eoas_clients_fresh_until', '2026_12_15_000003_add_eoas_credentials_usage'])->getConnection();
 
-// The real page, compiled to a temporary directory.
-$files = new Filesystem();
-$compiled = sys_get_temp_dir() . '/eoas-views-' . bin2hex(random_bytes(6));
-$files->makeDirectory($compiled);
-register_shutdown_function(static fn() => $files->deleteDirectory($compiled));
-$engines = new EngineResolver();
-$engines->register('blade', static fn() => new CompilerEngine(new BladeCompiler($files, $compiled), $files));
-$views = new Factory($engines, new FileViewFinder($files, []), new Dispatcher());
-$views->addNamespace('eOpenAuthServer', dirname(__DIR__) . '/views');
-app()->instance(ResponseFactory::class, new class($views) {
-    public function __construct(private readonly Factory $views)
-    {
-    }
-
-    public function view(string $view, array $data, int $status, array $headers): Response
-    {
-        return new Response($this->views->make($view, $data)->render(), $status, $headers);
-    }
-});
+renderViews();
 app()->instance('redirect', new class {
     public function away(string $url): RedirectResponse
     {
@@ -235,6 +209,26 @@ verify($page->getStatusCode() === 200 && count($boxes($page)) === 3 && $codes() 
 $signIn(0);
 verify($send('POST', ['redirect_uri' => 'https://evil.example.test/cb'], ['decision' => 'sign_in'])->getStatusCode() === 400 && $_SESSION === [],
     'An invalid request is not remembered');
+
+// The approval protects a registered client from the clean-up of unused ones.
+$store = new ClientStore();
+$registered = $store->create('dcr', 'chatgpt', '', [$uri], ['none'])['client_id'];
+$row = $connection->table('eoas_clients')->where('client_id', $registered);
+$signIn(7);
+$value = $nonce($send('GET', ['client_id' => $registered]));
+(clone $row)->update(['expires_at' => time() + 5]);
+verify(isset($returned($send('POST', ['client_id' => $registered], ['nonce' => $value, 'decision' => 'allow', 'scopes' => ['mcp:read']]))['code'])
+    && (clone $row)->value('expires_at') >= time() + 300, 'An approved registration outlives the code');
+$signIn(0);
+
+// Every text of the page comes from the language file.
+verify(fixedText('consent') === '· Evolution CMS', 'Text outside the language file: ' . fixedText('consent'));
+verify(!str_contains($html, 'eOpenAuthServer::') && str_contains($html, '<html lang="en">'), 'Translated page');
+evo()->settings['manager_language'] = '../en';
+$send('GET');
+evo()->settings['manager_language'] = 'xx';
+$send('GET');
+verify(app()->getLocale() === 'en', 'A language without a translation is not used');
 
 if (($argv[1] ?? '') !== '') {
     $signIn(7);

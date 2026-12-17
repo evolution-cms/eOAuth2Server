@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Authorize an app · Evolution CMS</title>
+    <title>{{ __('eOpenAuthServer::global.consent.page_title') }} · Evolution CMS</title>
     <style>
         :root { color-scheme: light dark; font-family: system-ui, sans-serif; --surface: light-dark(#fff, #202529); --canvas: light-dark(#eef1f4, #141719); --border: light-dark(#d5dce2, #495058); }
         body { margin: 0; min-height: 100svh; display: grid; place-items: center; padding: 1.25rem; box-sizing: border-box; background: var(--canvas); }
@@ -25,45 +25,45 @@
 <body>
 <main>
     @if (isset($error))
-        <h1>Authorization unavailable</h1>
+        <h1>{{ __('eOpenAuthServer::global.consent.error_title') }}</h1>
         <p>{{ $error }}</p>
     @elseif (isset($signIn))
-        <h1>Sign in to Evolution CMS</h1>
-        <p>Sign in to review the request from <strong>{{ $client }}</strong>.</p>
+        <h1>{{ __('eOpenAuthServer::global.consent.sign_in_title') }}</h1>
+        <p>{!! strtr(e(__('eOpenAuthServer::global.consent.sign_in_intro')), [':app' => '<strong>' . e($client) . '</strong>']) !!}</p>
         <form method="post">
-            <button type="submit" name="decision" value="sign_in" class="primary">Sign in</button>
+            <button type="submit" name="decision" value="sign_in" class="primary">{{ __('eOpenAuthServer::global.consent.sign_in') }}</button>
         </form>
-        <p class="secondary">You will return to this request after signing in. If the manager opens instead, go back to this page and <a href="">reload it</a>.</p>
+        <p class="secondary">{!! strtr(e(__('eOpenAuthServer::global.consent.sign_in_note')), [':reload' => '<a href="">' . e(__('eOpenAuthServer::global.consent.sign_in_reload')) . '</a>']) !!}</p>
     @else
-        <h1>Allow {{ $client }} to connect?</h1>
-        <p>This app will use your Evolution CMS account to access <strong>{{ $resourceName }}</strong>.</p>
-        <p>The response goes to <strong>{{ $host }}</strong>.</p>
+        <h1>{{ __('eOpenAuthServer::global.consent.title', ['app' => $client]) }}</h1>
+        <p>{!! strtr(e(__('eOpenAuthServer::global.consent.intro')), [':resource' => '<strong>' . e($resourceName) . '</strong>']) !!}</p>
+        <p>{!! strtr(e(__('eOpenAuthServer::global.consent.callback')), [':host' => '<strong>' . e($host) . '</strong>']) !!}</p>
         @if ($loopback)
-            <p class="notice">This address is your own computer: a program running on it will receive the access. Continue only if you started this from that program.</p>
+            <p class="notice">{{ __('eOpenAuthServer::global.consent.loopback') }}</p>
         @endif
         @if ($selfName !== '')
-            <p class="secondary">The app calls itself “<bdi>{{ $selfName }}</bdi>”. This name is not verified.</p>
+            <p class="secondary">{!! strtr(e(__('eOpenAuthServer::global.consent.self_name')), [':name' => '<bdi>' . e($selfName) . '</bdi>']) !!}</p>
         @endif
         <form method="post">
             <input type="hidden" name="nonce" value="{{ $nonce }}">
             <fieldset @if ($empty) aria-describedby="empty" @endif>
-                <legend>Permissions</legend>
+                <legend>{{ __('eOpenAuthServer::global.consent.permissions') }}</legend>
                 @if ($empty)
-                    <p class="notice" id="empty" role="alert">Choose at least one permission, or deny the request.</p>
+                    <p class="notice" id="empty" role="alert">{{ __('eOpenAuthServer::global.consent.empty') }}</p>
                 @endif
                 @foreach ($scopes as $scope => $label)
                     <label>
                         <input type="checkbox" name="scopes[]" value="{{ $scope }}" @checked(in_array($scope, $checked, true))>
                         <span>{{ $label }}</span>
                         @if (in_array($scope, $requested, true))
-                            <span class="requested">requested</span>
+                            <span class="requested">{{ __('eOpenAuthServer::global.consent.requested') }}</span>
                         @endif
                     </label>
                 @endforeach
             </fieldset>
             <div class="actions">
-                <button type="submit" name="decision" value="deny">Deny</button>
-                <button type="submit" name="decision" value="allow" class="primary">Allow access</button>
+                <button type="submit" name="decision" value="deny">{{ __('eOpenAuthServer::global.consent.deny') }}</button>
+                <button type="submit" name="decision" value="allow" class="primary">{{ __('eOpenAuthServer::global.consent.allow') }}</button>
             </div>
         </form>
     @endif

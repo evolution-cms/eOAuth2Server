@@ -9,6 +9,17 @@ This implementation supports predefined clients, client ID metadata documents an
 
 On MySQL and MariaDB the tables require InnoDB. The migrations explicitly select it, and OAuth operations stop if the credentials table uses another engine. If a pre-release installation already has a table on another engine, ask the database administrator to convert it to InnoDB before rerunning the migration.
 
+## Manager page
+
+**Tools → OAuth access** in the manager needs the `settings` permission. It shows:
+
+- whether `issuer` is set and matches the address of the site, and whether the discovery addresses answer. The browser of the administrator makes this check, not the server. The page also has the rewrite rules for Apache and nginx.
+- the resource addresses to paste into a chat.
+- the applications with a switch for each. Custom applications can be added and deleted.
+- the manual clients of all managers, which can be deleted.
+
+The issuer itself is only set in the configuration file. Every change is written to the system event log.
+
 ## Applications and dynamic registration
 
 A chat can register itself at `POST /oauth/register` ([RFC 7591](https://www.rfc-editor.org/rfc/rfc7591)) when all its callback URLs belong to one enabled application. ChatGPT, Claude, Google Gemini, Perplexity, Grok, Microsoft Copilot, GitHub Copilot (VS Code) and Mistral Le Chat are built in and enabled by default. Any other callback is refused.
@@ -47,35 +58,81 @@ $connections->revokeForUser($userId, $family);  // false if this manager has no 
 
 An entry has `family`, `client_id`, `app` (null for a client from the site configuration or a removed one), `app_name`, `host`, `resource`, `scopes`, `connected_at`, `last_used_at` (null if never used) and `expires_at`. Times are Unix timestamps. Connections of a disabled application are listed too.
 
-## Connect ChatGPT Web
+## Manual clients
 
-ChatGPT Web remains unverified until a predefined client completes the flow on a publicly reachable HTTPS staging site.
-
-1. Install `evolution-cms/eopenauthserver` and the OAuth-enabled build of `evolution-cms/emcp` in Evo 3.5.11 or later. Run `php artisan migrate` from the site's `core` directory. [Companion eMCP pull request](https://github.com/evolution-cms/evo-mcp/pull/19)
-2. Set `issuer` to the site's public HTTPS origin in the Evo `cms.settings.eOpenAuthServer` configuration. Register a confidential client for the exact redirect URI shown by ChatGPT. Use `password_hash($secret, PASSWORD_DEFAULT)` to generate `secret_hash`. Store the hash in site configuration and give the original secret only to the client.
-3. Configure the web server to route the OAuth discovery URLs to Evo. Verify that `/.well-known/oauth-authorization-server` returns the configured `issuer` and that an unauthenticated request to `/mcp/content` advertises its protected resource metadata.
-4. In ChatGPT's custom MCP app setup, use `https://your-site.example/mcp/content`, select OAuth and provide the registered client ID and secret. When ChatGPT opens the approval page, sign in through the Evo manager and choose the permissions to grant.
-
-Example site configuration in `core/custom/config/cms/settings/eOpenAuthServer.php`:
+Some applications ask for a client ID and a secret instead of registering themselves. A manager creates such a client for personal use, like a token. Only its owner can approve access through it; any other manager gets `access_denied`, and codes and refresh tokens are checked against the owner again.
 
 ```php
-<?php
-return [
-    'issuer' => 'https://your-site.example',
-    'clients' => [
-        'chatgpt' => [
-            'name' => 'ChatGPT',
-            'auth_methods' => ['client_secret_basic', 'client_secret_post'],
-            'secret_hash' => getenv('EOAS_CHATGPT_CLIENT_SECRET_HASH'),
-            'redirect_uris' => ['https://chatgpt.com/connector_platform_oauth_redirect'],
-        ],
-    ],
-];
+$clients = app(\EvolutionCMS\eOpenAuthServer\ManualClients::class);
+$clients->createForUser($userId, 'gemini');          // client_id, client_secret, created_at
+$clients->forUser($userId);                          // list of arrays, newest first, without secrets
+$clients->deleteForUser($userId, $clientId);         // also ends its connections; false if it is not this manager's client
 ```
 
-Use the callback shown for the specific ChatGPT connection. The server requires an exact match. `client_secret_basic` and public clients with `none` are also supported. The Apache demo shows where to add the two discovery rewrite rules before the generic `.well-known` bypass.
+`createForUser` also takes a list of callbacks and a name. Without callbacks it uses the exact ones of the application; an application that only has callbacks with a variable segment needs the callback from the chat. Invalid input throws `InvalidInput` with the public properties `field` (`user`, `app`, `name` or `redirect_uris`) and `reason`. The secret is returned once and only its hash is stored. An entry of the list has `client_id`, `user_id`, `app`, `app_name`, `enabled`, `name`, `redirect_uris`, `created_at` and `last_used_at`.
 
-The MCP manager must have the site's eMCP permission. Remote writes require `mcp:write` in the OAuth grant, `auth.oauth.allow_write` and `security.enable_write_tools` in eMCP, and the same tool permissions that apply to other eMCP callers. ChatGPT developer mode and write capability also depend on the ChatGPT workspace.
+## Connect a chat
+
+Install `evolution-cms/eopenauthserver` and a build of `evolution-cms/emcp` with the OAuth bridge in Evo 3.5.11 or later, then run `php artisan migrate` from the `core` directory.
+
+1. Set `issuer` to the public origin of the site in `core/custom/config/cms/settings/eOpenAuthServer.php`, for example `'issuer' => 'https://your-site.example'`.
+2. Route the discovery addresses to Evo (see the web server rules below).
+3. Give the chat one address: `https://your-site.example/mcp/content`. Choose OAuth if the chat asks. Most chats find everything else themselves and register on their own.
+4. The chat opens the approval page. Sign in to the manager and tick the permissions to grant.
+
+The **OAuth access** page checks the issuer and the discovery addresses, and shows the resource addresses.
+
+### Applications
+
+| Application | How it connects | Where the callback comes from |
+|---|---|---|
+| ChatGPT | Client ID metadata document or dynamic registration | OpenAI; the document was checked |
+| Claude | Client ID metadata document or dynamic registration | The document of claude.ai was checked |
+| GitHub Copilot (VS Code) | Client ID metadata document or dynamic registration | VS Code documentation; the document was checked |
+| Perplexity | Dynamic registration, or a manual client | Perplexity Help Center |
+| Microsoft Copilot | Dynamic registration, or a manual client | Modes: Microsoft Learn. Address: third-party reports |
+| Grok | Dynamic registration | Third-party reports; xAI does not document it |
+| Google Gemini | Manual client | Google Cloud documentation for Enterprise; third-party article for the Gemini app |
+| Mistral Le Chat | Dynamic registration, or a manual client | Third-party reports that contradict each other |
+
+DeepSeek and Meta AI are not built in: no way was found to connect an own MCP server to them through OAuth. An administrator can add an application with its callback on the **OAuth access** page.
+
+Gemini and, probably, Le Chat ask for a client ID and a secret. Create them on **Tools → MCP tokens**: pick the application, copy the client ID and the secret (shown once) into the chat. If the application only has callbacks with a variable segment, paste the callback that the chat shows.
+
+### Web server
+
+The discovery addresses must reach Evo, with or without a trailing slash. Apache, before the generic `.well-known` rule:
+
+```apache
+RewriteRule ^\.well-known/oauth-authorization-server/?$ index.php [L,QSA]
+RewriteRule ^\.well-known/oauth-protected-resource(?:/.*)?$ index.php [L,QSA]
+```
+
+nginx, in the server block. The `^~` prefix is needed: a location like `^~ /.well-known/` would take the requests before any regular expression rule.
+
+```nginx
+location ^~ /.well-known/oauth- {
+    rewrite ^ /index.php last;
+}
+```
+
+Sites that end their addresses with a slash are supported: the discovery addresses, `/oauth/resource/…` and `/oauth/authorize` answer with or without it, and a `resource` ending with a slash means the address of the metadata. Do not redirect these addresses with a 301 to a form that drops the query string or the method.
+
+### Switching applications off
+
+Turn an application off on the **OAuth access** page. Its clients cannot sign in or refresh, and the access tokens that it already issued stop working at once. Turning it on again restores the tokens that have not expired.
+
+### Permissions
+
+The approval page offers every permission of the resource that the manager has: `mcp:read` and `mcp:call` are ticked, the others are only marked when the chat asked for them. The token gets what was ticked. Whether write tools exist at all is decided by the site-wide switches on the **MCP settings** page of eMCP (`enable_write_tools` and the others), not by the OAuth settings. A call without `mcp:write` answers 403, and its `WWW-Authenticate` header names the granted permissions plus the missing one.
+
+### What was verified
+
+- Checked on a Docker stand with Evolution CMS 3.5 and eMCP: discovery, sign-in to the manager and return to the approval page, PKCE, dynamic registration, a client ID metadata document served by the stand itself on loopback, refusal of a foreign callback, the permission choice, a refusal without `mcp:write`, a write after approval, switching an application off and on, creating and deleting a manual client, and disconnecting.
+- The same unit and storage tests run on MySQL 8.0, 8.4 and MariaDB 10.11 in CI.
+- Not verified: a real ChatGPT, Claude, Gemini, Perplexity, Grok, Copilot, GitHub Copilot or Le Chat connection. The callbacks of the last five come from documentation or reports that may be out of date. A callback that is wrong shows up as an error page with the callback host.
+
+Links:
 
 - [OpenAI MCP authentication](https://developers.openai.com/plugins/build/auth)
 - [OAuth authorization server metadata](https://www.rfc-editor.org/rfc/rfc8414)
@@ -83,7 +140,7 @@ The MCP manager must have the site's eMCP permission. Remote writes require `mcp
 
 ## Local verification
 
-Point `EMCP_SOURCE` at the eMCP OAuth checkout. Run `docker.exe compose -f docker/compose.yaml up --build -d` from this repository and wait for Evo to finish the initial install. The demo manager is available at `http://127.0.0.1:8399/manager/`. Run `python docker/smoke.py` to exercise login, consent, discovery, PKCE, MCP calls, scope enforcement, refresh rotation and replay rejection.
+Point `EMCP_SOURCE` at the eMCP OAuth checkout. Run `docker.exe compose -f docker/compose.yaml up --build -d` from this repository and wait for Evo to finish the initial install. The demo manager is available at `http://127.0.0.1:8399/manager/`. Run `python docker/smoke.py` to exercise login, consent, discovery, PKCE, MCP calls, scope enforcement, refresh rotation, dynamic registration, a client document, switching an application off, the manager pages and the return to the approval. The stand adds an application whose client document it serves itself on loopback. `smoke.py` needs `EOAS_DEMO_URL` when the port is not 8399.
 
 Run the unit tests with `EVO_CORE_AUTOLOAD` pointing at the demo installation's Composer autoloader: execute `composer test`, or a single file such as `php tests/CredentialsTest.php`.
 

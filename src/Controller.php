@@ -62,9 +62,10 @@ final class Controller
     public function authorize(Request $request): Response
     {
         $issuer = $this->checkIssuer($request);
+        ManagerLocale::apply();
         $params = $request->query();
         if (is_string($params['client_id'] ?? null) && strlen($params['client_id']) > ClientStore::MAX_ID_LENGTH) {
-            return $this->page(['error' => 'The client ID is longer than ' . ClientStore::MAX_ID_LENGTH . ' characters.'], 400);
+            return $this->page(['error' => __('eOpenAuthServer::global.consent.error_client_id_length', ['max' => ClientStore::MAX_ID_LENGTH])], 400);
         }
         $clientId = $this->field($params, 'client_id', ClientStore::MAX_ID_LENGTH);
         $redirect = $this->field($params, 'redirect_uri', 2000);
@@ -74,21 +75,21 @@ final class Controller
             }
         } catch (OAuthError $error) {
             return $this->page(['error' => $error->status === 429
-                ? 'Too many requests. Try again in a minute.'
-                : 'The app\'s client metadata document could not be loaded or is not valid. Try again in a minute.'], $error->status);
+                ? __('eOpenAuthServer::global.consent.error_too_many')
+                : __('eOpenAuthServer::global.consent.error_document')], $error->status);
         }
         $client = $clientId === null ? null : $this->clients->find($clientId);
         if ($client === null || $redirect === null || !$this->clients->allowsRedirect($client, $redirect)) {
-            return $this->page(['error' => 'The client or callback URL is not registered.'], 400);
+            return $this->page(['error' => __('eOpenAuthServer::global.consent.error_client')], 400);
         }
 
         $state = $this->field($params, 'state', 2048);
-        $resourceUri = $this->field($params, 'resource', 2048);
+        $resourceUri = $this->canonicalResource($this->field($params, 'resource', 2048));
         $path = $resourceUri !== null && str_starts_with($resourceUri, $issuer . '/')
             ? substr($resourceUri, strlen($issuer)) : '';
         $resource = $this->resources->find($path);
         $challenge = $this->field($params, 'code_challenge', 43);
-        $rawQuery = (string)$request->server->get('QUERY_STRING', '');
+        $rawQuery = self::rawQuery($request);
         if ($resource === null || $this->repeatedResource($rawQuery)) {
             return $this->callback($redirect, $issuer, $state, ['error' => 'invalid_target']);
         }
@@ -106,7 +107,7 @@ final class Controller
         $signIn = ($request->request->all()['decision'] ?? null) === 'sign_in';
         $userId = !empty($_SESSION['mgrValidated']) ? (int)($_SESSION['mgrInternalKey'] ?? 0) : 0;
         if ($userId < 1) {
-            $manager = defined('EVO_MANAGER_URL') ? EVO_MANAGER_URL : '/manager/';
+            $manager = ManagerUrl::to();
             if ($signIn) {
                 SignInReturn::remember($rawQuery);
 
@@ -116,6 +117,9 @@ final class Controller
             return $this->page(['client' => $client['name'], 'signIn' => true], 200, $manager);
         }
         SignInReturn::forget();
+        if (!ClientRegistry::allowsUser($client, $userId)) {
+            return $this->callback($redirect, $issuer, $state, ['error' => 'access_denied']);
+        }
         // The manager chooses among everything the account may grant; what the client asked for is only marked.
         $available = array_intersect_key($resource['scopes'], array_flip(($resource['allowedScopes'])($userId)));
         if ($available === []) {
@@ -133,18 +137,18 @@ final class Controller
             $nonce = $form['nonce'] ?? null;
             if (!is_array($pending) || !is_string($nonce) || $pending['user'] !== $userId
                 || $pending['expires'] <= time() || !hash_equals($pending['nonce'], $nonce)) {
-                return $this->page(['error' => 'This approval expired. Reload the request to continue.'], 400);
+                return $this->page(['error' => __('eOpenAuthServer::global.consent.error_expired')], 400);
             }
             if (($form['decision'] ?? null) !== 'allow') {
                 return $this->callback($redirect, $issuer, $state, ['error' => 'access_denied']);
             }
             $chosen = $form['scopes'] ?? [];
             if (!is_array($chosen) || array_filter($chosen, static fn(mixed $scope): bool => !is_string($scope) || !isset($available[$scope]))) {
-                return $this->page(['error' => 'A chosen permission is not available to your account. Reload the request to continue.'], 400);
+                return $this->page(['error' => __('eOpenAuthServer::global.consent.error_scope')], 400);
             }
             if ($chosen !== []) {
                 if (!$this->clients->keep($clientId)) {
-                    return $this->page(['error' => 'The client or callback URL is not registered.'], 400);
+                    return $this->page(['error' => __('eOpenAuthServer::global.consent.error_client')], 400);
                 }
                 $code = $this->credentials->code([
                     'client_id' => $clientId,
@@ -184,7 +188,7 @@ final class Controller
         $this->checkIssuer($request);
 
         try {
-            $client = $this->authenticate($request);
+            $client = $this->authenticate($request, $owner);
             $params = $request->request->all();
             $kind = match ($params['grant_type'] ?? null) {
                 'authorization_code' => 'code',
@@ -198,8 +202,8 @@ final class Controller
             }
 
             $tokens = $this->credentials->exchange(
-                $kind, $secret, $client, $this->field($params, 'resource', 2048),
-                $this->field($params, 'redirect_uri', 2000), $this->field($params, 'code_verifier', 128),
+                $kind, $secret, $client, $this->canonicalResource($this->field($params, 'resource', 2048)),
+                $this->field($params, 'redirect_uri', 2000), $this->field($params, 'code_verifier', 128), $owner,
             );
             if ($kind === 'code') {
                 $this->clients->markUsed($client);
@@ -243,7 +247,8 @@ final class Controller
         }
     }
 
-    private function authenticate(Request $request): string
+    /** Returns the client ID; $owner becomes the only manager who may use the client, or null. */
+    private function authenticate(Request $request, ?int &$owner = null): string
     {
         if ($request->getContentTypeFormat() !== 'form') {
             throw new OAuthError('invalid_request');
@@ -274,6 +279,7 @@ final class Controller
             || ($method !== 'none' && !password_verify((string)$secret, $client['secret_hash']))) {
             throw new OAuthError('invalid_client', 401);
         }
+        $owner = $client['owner'];
 
         return $id;
     }
@@ -292,6 +298,20 @@ final class Controller
         $value = $params[$key] ?? null;
 
         return is_string($value) && $value !== '' && strlen($value) <= $maxLength ? $value : null;
+    }
+
+    /** A site that ends its addresses with a slash makes clients send one; the metadata names the address without it. */
+    private function canonicalResource(?string $uri): ?string
+    {
+        return $uri !== null && preg_match('~^https?://[^/]+/.*[^/]/$~D', $uri) ? substr($uri, 0, -1) : $uri;
+    }
+
+    /** Not QUERY_STRING: Evo escapes it for HTML, and its nginx rule repeats every parameter in it. */
+    private static function rawQuery(Request $request): string
+    {
+        $query = explode('?', (string)$request->server->get('REQUEST_URI', ''), 2)[1] ?? '';
+
+        return preg_replace('~^q=oauth/authorize/?(?:&|$)~D', '', $query);
     }
 
     private function repeatedResource(string $encoded): bool

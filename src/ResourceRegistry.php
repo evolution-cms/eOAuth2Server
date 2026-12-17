@@ -24,6 +24,12 @@ final class ResourceRegistry
         $this->resources[$path] = compact('name', 'scopes', 'defaultScopes', 'allowedScopes');
     }
 
+    /** Every resource by path. */
+    public function all(): array
+    {
+        return $this->resources;
+    }
+
     public function find(string $path): ?array
     {
         return $this->resources[$path] ?? null;

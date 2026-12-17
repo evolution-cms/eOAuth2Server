@@ -25,6 +25,7 @@ final class ClientStore
         return [
             'app_key' => $row->app_key,
             'kind' => $row->kind,
+            'user_id' => (int)($row->user_id ?? 0),
             'client_name' => $row->name,
             'redirect_uris' => json_decode($row->redirect_uris, true),
             'auth_methods' => json_decode($row->auth_methods, true),
@@ -51,7 +52,7 @@ final class ClientStore
     }
 
     /** Returns the only copy of the secret, or null for a public client. */
-    public function create(string $kind, string $appKey, string $name, array $redirectUris, array $methods): array
+    public function create(string $kind, string $appKey, string $name, array $redirectUris, array $methods, ?int $userId = null): array
     {
         Credentials::requireTransactionalStorage(self::TABLE);
         $now = time();
@@ -63,6 +64,7 @@ final class ClientStore
             'client_id' => $id,
             'app_key' => $appKey,
             'kind' => $kind,
+            'user_id' => $userId,
             'name' => $name,
             'redirect_uris' => json_encode($redirectUris, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
             'auth_methods' => json_encode($methods, JSON_THROW_ON_ERROR),
@@ -72,6 +74,36 @@ final class ClientStore
         ]);
 
         return ['client_id' => $id, 'client_secret' => $secret, 'created_at' => $now];
+    }
+
+    /** Manual clients of one manager, or of all with null. Newest first, without the secret hashes. */
+    public function manual(?int $userId): array
+    {
+        $query = DB::table(self::TABLE)->useWritePdo()->where('kind', 'manual');
+        if ($userId !== null) {
+            $query->where('user_id', $userId);
+        }
+
+        return $query->orderByDesc('created_at')->orderBy('id_hash')->get()->map(static fn(object $row): array => [
+            'client_id' => $row->client_id,
+            'user_id' => (int)$row->user_id,
+            'app' => $row->app_key,
+            'name' => $row->name,
+            'redirect_uris' => json_decode($row->redirect_uris, true),
+            'created_at' => (int)$row->created_at,
+            'last_used_at' => $row->last_used_at === null ? null : (int)$row->last_used_at,
+        ])->all();
+    }
+
+    /** With a user ID, deletes only a client of that manager. */
+    public function deleteManual(string $id, ?int $userId): bool
+    {
+        $query = DB::table(self::TABLE)->where('id_hash', hash('sha256', $id))->where('kind', 'manual');
+        if ($userId !== null) {
+            $query->where('user_id', $userId);
+        }
+
+        return $query->delete() === 1;
     }
 
     /** Keeps an unused client from expiring before its code does. False if it is already gone. */

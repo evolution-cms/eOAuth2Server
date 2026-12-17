@@ -29,14 +29,16 @@ final class Credentials
         ], 300);
     }
 
-    public function exchange(string $kind, string $secret, string $client, ?string $resource, ?string $redirect, ?string $verifier): array
+    /** $owner is the only manager whose grants the client may use, or null if managers share the client. */
+    public function exchange(string $kind, string $secret, string $client, ?string $resource, ?string $redirect, ?string $verifier, ?int $owner = null): array
     {
         self::requireTransactionalStorage();
 
-        $result = DB::transaction(function () use ($kind, $secret, $client, $resource, $redirect, $verifier): ?array {
+        $result = DB::transaction(function () use ($kind, $secret, $client, $resource, $redirect, $verifier, $owner): ?array {
             $digest = hash('sha256', $secret);
             $row = $this->lockFamilyFor($digest);
-            if (!$row || $row->kind !== $kind || !hash_equals($row->client_id, $client)) {
+            if (!$row || $row->kind !== $kind || !hash_equals($row->client_id, $client)
+                || ($owner !== null && (int)$row->user_id !== $owner)) {
                 return null;
             }
             if (($kind === 'code' && $resource === null) || ($resource !== null && $resource !== $row->resource)) {
@@ -145,6 +147,24 @@ final class Credentials
             $this->revokeFamily($family);
 
             return true;
+        }, 3);
+    }
+
+    /** Ends every connection of a client. */
+    public function revokeClient(string $client): void
+    {
+        self::requireTransactionalStorage();
+
+        DB::transaction(function () use ($client): void {
+            // A sorted order, so that two revocations cannot wait for each other.
+            $families = DB::table(self::TABLE)->useWritePdo()->where('client_id', $client)->whereNull('revoked_at')
+                ->distinct()->orderBy('family')->pluck('family');
+            foreach ($families as $family) {
+                $root = $this->lockRoot($family);
+                if ($root !== null && $root->client_id === $client) {
+                    $this->revokeFamily($family);
+                }
+            }
         }, 3);
     }
 
