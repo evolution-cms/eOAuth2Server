@@ -11,6 +11,8 @@ final class ClientStore
 {
     public const TABLE = 'eoas_clients';
 
+    public const MAX_ID_LENGTH = 191;
+
     private const UNUSED_TTL = 86400;
 
     public function find(string $id): ?array
@@ -27,7 +29,25 @@ final class ClientStore
             'redirect_uris' => json_decode($row->redirect_uris, true),
             'auth_methods' => json_decode($row->auth_methods, true),
             'secret_hash' => $row->secret_hash,
+            'fresh_until' => (int)($row->fresh_until ?? 0),
         ];
+    }
+
+    /** Keeps the last valid copy of a client ID metadata document. */
+    public function saveDocument(string $id, string $appKey, string $name, array $redirectUris, int $freshUntil): void
+    {
+        Credentials::requireTransactionalStorage(self::TABLE);
+        DB::table(self::TABLE)->upsert([
+            'id_hash' => hash('sha256', $id),
+            'client_id' => $id,
+            'app_key' => $appKey,
+            'kind' => 'cimd',
+            'name' => $name,
+            'redirect_uris' => json_encode($redirectUris, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
+            'auth_methods' => '["none"]',
+            'created_at' => time(),
+            'fresh_until' => $freshUntil,
+        ], ['id_hash'], ['app_key', 'name', 'redirect_uris', 'fresh_until']);
     }
 
     /** Returns the only copy of the secret, or null for a public client. */

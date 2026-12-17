@@ -27,6 +27,11 @@ final class ClientRegistry
 
         $client = $this->store->find($id);
         $app = $client === null ? null : $this->apps->find($client['app_key']);
+        // Checked again on use, so that a removed host or a disabled development flag takes effect at once.
+        if ($app !== null && $client['kind'] === 'cimd'
+            && !in_array(ClientDocumentFetcher::parse($id)['host'] ?? null, $app['cimd_hosts'], true)) {
+            return null;
+        }
 
         // "name" is the allowlisted one; "client_name" is what the client calls itself.
         return $app === null ? null : self::validated(['name' => $app['name'], 'app' => $app] + $client);
@@ -60,6 +65,11 @@ final class ClientRegistry
             ['client_secret_basic', 'client_secret_post']);
     }
 
+    public static function isConfigured(string $id): bool
+    {
+        return array_key_exists($id, self::configured());
+    }
+
     /** Call before issuing a code, so that an unused registration cannot expire during the exchange. */
     public function keep(string $id): bool
     {
@@ -68,7 +78,7 @@ final class ClientRegistry
 
     public function markUsed(string $id): void
     {
-        if (!array_key_exists($id, self::configured())) {
+        if (!self::isConfigured($id)) {
             $this->store->markUsed($id);
         }
     }

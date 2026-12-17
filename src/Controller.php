@@ -17,6 +17,7 @@ final class Controller
         private readonly ClientRegistry $clients,
         private readonly Credentials $credentials,
         private readonly ClientRegistration $registration,
+        private readonly ClientDocuments $documents,
     ) {
     }
 
@@ -38,6 +39,7 @@ final class Controller
             'token_endpoint_auth_methods_supported' => $methods,
             'revocation_endpoint_auth_methods_supported' => $methods,
             'authorization_response_iss_parameter_supported' => true,
+            'client_id_metadata_document_supported' => $this->documents->supported(),
         ]);
     }
 
@@ -61,8 +63,20 @@ final class Controller
     {
         $issuer = $this->checkIssuer($request);
         $params = $request->query();
-        $clientId = $this->field($params, 'client_id', 191);
+        if (is_string($params['client_id'] ?? null) && strlen($params['client_id']) > ClientStore::MAX_ID_LENGTH) {
+            return $this->page(['error' => 'The client ID is longer than ' . ClientStore::MAX_ID_LENGTH . ' characters.'], 400);
+        }
+        $clientId = $this->field($params, 'client_id', ClientStore::MAX_ID_LENGTH);
         $redirect = $this->field($params, 'redirect_uri', 2000);
+        try {
+            if ($clientId !== null) {
+                $this->documents->refresh($clientId, fn() => $this->limit($request, 'cimd', 10, 60));
+            }
+        } catch (OAuthError $error) {
+            return $this->page(['error' => $error->status === 429
+                ? 'Too many requests. Try again in a minute.'
+                : 'The app\'s client metadata document could not be loaded or is not valid. Try again in a minute.'], $error->status);
+        }
         $client = $clientId === null ? null : $this->clients->find($clientId);
         if ($client === null || $redirect === null || !$this->clients->allowsRedirect($client, $redirect)) {
             return $this->page(['error' => 'The client or callback URL is not registered.'], 400);
@@ -211,7 +225,7 @@ final class Controller
         $this->limit($request, 'token', 120, 60);
 
         $params = $request->request->all();
-        $id = $this->field($params, 'client_id', 191);
+        $id = $this->field($params, 'client_id', ClientStore::MAX_ID_LENGTH);
         $secret = $this->field($params, 'client_secret', 2048);
         $method = $secret === null ? 'none' : 'client_secret_post';
         $authorization = (string)$request->headers->get('Authorization', '');

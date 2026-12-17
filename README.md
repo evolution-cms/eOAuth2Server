@@ -5,7 +5,7 @@ The Evolution CMS package is `evolution-cms/eopenauthserver`.
 
 OAuth authorization for Evolution CMS resources. An OAuth client can open a browser sign-in, request permission to access a resource, and make calls with the signed-in manager's permissions. eMCP is the first consumer.
 
-This implementation supports predefined clients, dynamic client registration for allowlisted applications, Authorization Code with S256 PKCE, refresh rotation and revocation. It uses opaque credentials with SHA-256 digests stored in the site's database.
+This implementation supports predefined clients, client ID metadata documents and dynamic client registration for allowlisted applications, Authorization Code with S256 PKCE, refresh rotation and revocation. It uses opaque credentials with SHA-256 digests stored in the site's database.
 
 On MySQL and MariaDB the tables require InnoDB. The migrations explicitly select it, and OAuth operations stop if the credentials table uses another engine. If a pre-release installation already has a table on another engine, ask the database administrator to convert it to InnoDB before rerunning the migration.
 
@@ -17,6 +17,16 @@ A chat can register itself at `POST /oauth/register` ([RFC 7591](https://www.rfc
 - Disabling an application stops its clients at once: new sign-ins, refreshes and issued access tokens are refused until it is enabled again.
 - Registered secrets are stored as password hashes. Clients that never complete a sign-in expire after 24 hours. Registration is limited to 20 requests an hour from one address.
 - Clients from the site configuration take priority and do not depend on the application list.
+
+## Client ID metadata documents
+
+A chat can also use the HTTPS URL of its [client ID metadata document](https://datatracker.ietf.org/doc/draft-ietf-oauth-client-id-metadata-document/) as the `client_id`, without registering first. The URL must be on a document host of an enabled application. ChatGPT, Claude and GitHub Copilot (VS Code) have one.
+
+- The server downloads the document only when a sign-in starts. The site needs the PHP cURL extension, DNS and direct outgoing HTTPS; proxy settings from the environment are ignored.
+- The URL must not have a port, user info, a query or a fragment, and can have up to 191 characters. Hosts that resolve to any private or reserved address are refused, redirects are not followed, and a document can have up to 64 KB.
+- The document must repeat its own URL as `client_id`, have a `client_name`, list a callback of the application and allow the token endpoint method `none`. These clients are public and use PKCE.
+- The last valid copy is kept for 5 minutes to 24 hours, depending on the HTTP cache headers. If a later download fails, the server keeps using that copy and tries again after a minute. One address can cause 10 downloads a minute.
+- For local development, `dev.allow_http_loopback` also allows `http://127.0.0.1` and `http://localhost` documents if an application lists that host.
 
 ## Connect ChatGPT Web
 
