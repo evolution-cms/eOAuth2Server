@@ -5,6 +5,7 @@
   "type": "evolutioncms-plugin",
   "require": {
     "php": "^8.3",
+    "ext-curl": "*",
     "evolution-cms/evolution": "^3.5.11"
   },
   "autoload": {
@@ -12,10 +13,18 @@
   },
   "scripts": {
     "test": [
+      "php tests/AccessPageTest.php",
       "php tests/AppCatalogTest.php",
+      "php tests/ClientDocumentFetcherTest.php",
+      "php tests/ClientDocumentsTest.php",
       "php tests/ClientRegistrationTest.php",
       "php tests/ClientRegistryTest.php",
-      "php tests/CredentialsTest.php"
+      "php tests/ConnectionsTest.php",
+      "php tests/ConsentTest.php",
+      "php tests/CredentialsTest.php",
+      "php tests/EvoQueryTest.php",
+      "php tests/ManualClientsTest.php",
+      "php tests/TrailingSlashTest.php"
     ]
   },
   "extra": {

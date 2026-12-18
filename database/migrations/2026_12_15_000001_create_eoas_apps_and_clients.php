@@ -31,6 +31,7 @@ return new class extends Migration {
                 $table->string('client_id', 191);
                 $table->string('app_key', 64)->index();
                 $table->string('kind', 12);
+                $table->unsignedBigInteger('user_id')->nullable()->index();
                 $table->string('name', 191);
                 $table->text('redirect_uris');
                 $table->text('auth_methods');

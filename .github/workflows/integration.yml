@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 env:
-  # eMCP with OAuth support: evolution-cms/evo-mcp#19. Move both together when either PR changes.
+  # eMCP with the OAuth bridge (EM02 branch). Move both together when either PR changes.
   # Keep in step with EMCP_REF in oauth-integration.yml.
-  EMCP_REPOSITORY: elcreator/evo-mcp
-  EMCP_REF: 8dcc934e0efa5de82969cdda50145584180808f8
+  EMCP_REPOSITORY: evolution-cms/evo-mcp
+  EMCP_REF: 477284f8775040bcf30ddc0327a2e9f996e1fe58
 
 jobs:
   stand:
@@ -64,7 +64,7 @@ jobs:
         env:
           EMCP_SOURCE: ${{ github.workspace }}/emcp
         run: |
-          for test in AppCatalog ClientRegistration ClientRegistry Credentials; do
+          for test in AccessPage AppCatalog ClientDocumentFetcher ClientDocuments ClientRegistration ClientRegistry Connections Consent Credentials EvoQuery ManualClients TrailingSlash; do
             docker compose exec -T -e EVO_CORE_AUTOLOAD=/var/www/html/core/vendor/autoload.php evo php "/eoas/tests/${test}Test.php"
           done
 

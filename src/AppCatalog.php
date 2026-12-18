@@ -13,38 +13,39 @@ final class AppCatalog
 
     private const CUSTOM_PREFIX = 'custom-';
 
+    /** Name, callbacks, document hosts, and how the application gets its client ID. */
     private const BUILT_IN = [
         'chatgpt' => ['ChatGPT', [
             'https://chatgpt.com/connector_platform_oauth_redirect',
             'https://chatgpt.com/connector/oauth/*',
-        ], ['chatgpt.com']],
+        ], ['chatgpt.com'], ['cimd', 'dcr']],
         'claude' => ['Claude', [
             'https://claude.ai/api/mcp/auth_callback',
             'https://claude.com/api/mcp/auth_callback',
-        ], ['claude.ai']],
+        ], ['claude.ai'], ['cimd', 'dcr']],
         'gemini' => ['Google Gemini', [
             'https://vertexaisearch.cloud.google.com/oauth-redirect',
             'https://oauth-redirect.googleusercontent.com/r/*',
-        ], []],
+        ], [], ['manual']],
         'perplexity' => ['Perplexity', [
             'https://www.perplexity.ai/rest/connections/oauth_callback',
             'https://enterprise.perplexity.ai/rest/connections/oauth_callback',
-        ], []],
-        'grok' => ['Grok', ['https://grok.com/connectors-oauth-exchange-code/'], []],
-        'copilot' => ['Microsoft Copilot', ['https://global.consent.azure-apim.net/redirect/*'], []],
+        ], [], ['dcr', 'manual']],
+        'grok' => ['Grok', ['https://grok.com/connectors-oauth-exchange-code/'], [], ['dcr']],
+        'copilot' => ['Microsoft Copilot', ['https://global.consent.azure-apim.net/redirect/*'], [], ['dcr', 'manual']],
         'github' => ['GitHub Copilot (VS Code)', [
             'https://vscode.dev/redirect',
             'http://127.0.0.1:33418/',
-        ], ['vscode.dev']],
-        'mistral' => ['Mistral Le Chat', ['https://callback.mistral.ai/v1/integrations_auth/oauth2_callback'], []],
+        ], ['vscode.dev'], ['cimd', 'dcr']],
+        'mistral' => ['Mistral Le Chat', ['https://callback.mistral.ai/v1/integrations_auth/oauth2_callback'], [], ['dcr', 'manual']],
     ];
 
     /** Every application by key, disabled ones included. */
     public function all(): array
     {
         $apps = [];
-        foreach (self::BUILT_IN as $key => [$name, $callbacks, $hosts]) {
-            $apps[$key] = self::app($key, $name, $callbacks, $hosts, true, true);
+        foreach (self::BUILT_IN as $key => [$name, $callbacks, $hosts, $registration]) {
+            $apps[$key] = self::app($key, $name, $callbacks, $hosts, $registration, true, true);
         }
         // A failed read must propagate: assuming the defaults would turn disabled apps back on.
         foreach (DB::table(self::TABLE)->useWritePdo()->orderBy('created_at')->orderBy('app_key')->get() as $row) {
@@ -55,7 +56,8 @@ final class AppCatalog
             $callbacks = json_decode((string)$row->callbacks, true);
             $hosts = json_decode((string)$row->cimd_hosts, true);
             if (str_starts_with($row->app_key, self::CUSTOM_PREFIX) && is_array($callbacks) && is_array($hosts)) {
-                $apps[$row->app_key] = self::app($row->app_key, (string)$row->name, $callbacks, $hosts, (bool)$row->enabled, false);
+                $apps[$row->app_key] = self::app($row->app_key, (string)$row->name, $callbacks, $hosts,
+                    $hosts === [] ? ['dcr', 'manual'] : ['cimd', 'dcr', 'manual'], (bool)$row->enabled, false);
             }
         }
 
@@ -130,36 +132,40 @@ final class AppCatalog
         }
     }
 
+    /** What is wrong with a new application: a reason for each invalid field. */
+    public static function errors(string $name, array $callbacks, array $cimdHosts): array
+    {
+        $errors = [];
+        if (!preg_match('~^\P{C}{1,100}$~Du', trim($name))) {
+            $errors['name'] = 'invalid';
+        }
+        if ($callbacks === [] || count($callbacks) > 20) {
+            $errors['callbacks'] = 'count';
+        } elseif (array_filter($callbacks, static fn(mixed $callback): bool => !is_string($callback) || CallbackPattern::parse($callback) === null)) {
+            $errors['callbacks'] = 'invalid';
+        }
+        if (count($cimdHosts) > 10) {
+            $errors['cimd_hosts'] = 'count';
+        } elseif (array_filter($cimdHosts, static fn(mixed $host): bool => !is_string($host) || !CallbackPattern::isHost($host))) {
+            $errors['cimd_hosts'] = 'invalid';
+        }
+
+        return $errors;
+    }
+
     /** Returns the key of the new application. */
     public function add(string $name, array $callbacks, array $cimdHosts = []): string
     {
         Credentials::requireTransactionalStorage(self::TABLE);
-        $name = trim($name);
-        if ($name === '' || !preg_match('~^\P{C}{1,100}$~Du', $name)) {
-            throw new InvalidInput('name', 'invalid');
-        }
-        if ($callbacks === [] || count($callbacks) > 20) {
-            throw new InvalidInput('callbacks', 'count');
-        }
-        foreach ($callbacks as $callback) {
-            if (!is_string($callback) || CallbackPattern::parse($callback) === null) {
-                throw new InvalidInput('callbacks', 'invalid');
-            }
-        }
-        if (count($cimdHosts) > 10) {
-            throw new InvalidInput('cimd_hosts', 'count');
-        }
-        foreach ($cimdHosts as $host) {
-            if (!is_string($host) || !CallbackPattern::isHost($host)) {
-                throw new InvalidInput('cimd_hosts', 'invalid');
-            }
+        foreach (self::errors($name, $callbacks, $cimdHosts) as $field => $reason) {
+            throw new InvalidInput($field, $reason);
         }
 
         // Random, so that a new application never inherits clients of a removed one.
         $key = self::CUSTOM_PREFIX . bin2hex(random_bytes(12));
         DB::table(self::TABLE)->insert([
             'app_key' => $key,
-            'name' => $name,
+            'name' => trim($name),
             'callbacks' => json_encode(array_values(array_unique($callbacks)), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
             'cimd_hosts' => json_encode(array_values(array_unique($cimdHosts)), JSON_THROW_ON_ERROR),
             'enabled' => true,
@@ -183,8 +189,9 @@ final class AppCatalog
         }, 3);
     }
 
-    private static function app(string $key, string $name, array $callbacks, array $hosts, bool $enabled, bool $builtIn): array
+    private static function app(string $key, string $name, array $callbacks, array $hosts, array $registration, bool $enabled, bool $builtIn): array
     {
-        return ['key' => $key, 'name' => $name, 'callbacks' => $callbacks, 'cimd_hosts' => $hosts, 'enabled' => $enabled, 'built_in' => $builtIn];
+        return ['key' => $key, 'name' => $name, 'callbacks' => $callbacks, 'cimd_hosts' => $hosts, 'registration' => $registration,
+            'enabled' => $enabled, 'built_in' => $builtIn];
     }
 }

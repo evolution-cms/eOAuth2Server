@@ -11,8 +11,8 @@ permissions:
 
 env:
   # Keep in step with EMCP_REF in integration.yml.
-  EMCP_REPOSITORY: elcreator/evo-mcp
-  EMCP_REF: 8dcc934e0efa5de82969cdda50145584180808f8
+  EMCP_REPOSITORY: evolution-cms/evo-mcp
+  EMCP_REF: 477284f8775040bcf30ddc0327a2e9f996e1fe58
 
 jobs:
   integration:
@@ -49,7 +49,7 @@ jobs:
         run: |
           curl --retry 90 --retry-delay 2 --retry-all-errors --fail --silent --show-error \
             http://127.0.0.1:8399/.well-known/oauth-authorization-server > /dev/null
-          for test in AppCatalog ClientRegistration ClientRegistry Credentials; do
+          for test in AccessPage AppCatalog ClientDocumentFetcher ClientDocuments ClientRegistration ClientRegistry Connections Consent Credentials EvoQuery ManualClients TrailingSlash; do
             docker compose exec -T -e EVO_CORE_AUTOLOAD=/var/www/html/core/vendor/autoload.php evo php "/eoas/tests/${test}Test.php"
           done
           python3 docker/smoke.py

@@ -38,7 +38,7 @@ final class ClientRegistration
         if (!is_string($name)) {
             throw new OAuthError('invalid_client_metadata');
         }
-        $name = mb_substr(trim((string)preg_replace('~\p{C}+~u', ' ', $name)), 0, 100);
+        $name = self::cleanName($name);
 
         $app = $this->apps->matchCallbacks($uris);
         if ($app === null) {
@@ -59,6 +59,11 @@ final class ClientRegistration
             'grant_types' => ['authorization_code', 'refresh_token'],
             'response_types' => ['code'],
         ], static fn(mixed $value): bool => $value !== null);
+    }
+
+    public static function cleanName(string $name): string
+    {
+        return mb_substr(trim((string)preg_replace('~\p{C}+~u', ' ', $name)), 0, 100);
     }
 
     private static function offers(mixed $values, string $required): bool

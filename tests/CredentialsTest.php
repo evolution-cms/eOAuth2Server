@@ -52,6 +52,11 @@ register_shutdown_function(static fn() => $migration->down());
 $migration->up();
 $migration->up();
 $engineMigration->up();
+$usageMigration = require dirname(__DIR__) . '/database/migrations/2026_12_15_000003_add_eoas_credentials_usage.php';
+$usageMigration->up();
+$usageMigration->down();
+$usageMigration->up();
+$usageMigration->up();
 
 function verify(bool $condition, string $test): void
 {
@@ -121,6 +126,68 @@ try {
 }
 verify($creds->access($rolledBack['access_token'], $resource) === null, 'Rollback removes issued credentials');
 $creds->exchange('code', $code, 'test', $resource, $redirect, $verifier);
+
+// The last use is stored at most once a minute, and a failed write does not refuse the token.
+$rows = static fn() => $connection->table('eoas_credentials');
+$issue = static fn(array $change = []): array => $creds->exchange('code', $creds->code($change + $grant, $redirect, $challenge),
+    'test', $resource, $redirect, $verifier);
+$tokens = $issue();
+$access = $rows()->where('digest', hash('sha256', $tokens['access_token']));
+verify(abs((clone $access)->value('created_at') - time()) <= 5 && (clone $access)->value('last_used_at') === null, 'A new token is unused');
+verify($creds->access($tokens['access_token'], $resource . '/other') === null && (clone $access)->value('last_used_at') === null, 'A refused call is no use');
+foreach ([[null, true], [time() - 30, false], [time() - 61, true]] as [$previous, $updated]) {
+    (clone $access)->update(['last_used_at' => $previous]);
+    verify($creds->access($tokens['access_token'], $resource) !== null, 'Token works');
+    $used = (clone $access)->value('last_used_at');
+    verify($updated ? abs($used - time()) <= 5 : (int)$used === $previous, 'Last use after ' . json_encode($previous));
+}
+(clone $access)->update(['last_used_at' => null]);
+$failing = '';
+$failed = 0;
+$connection->beforeExecuting(static function (string $query) use (&$failing, &$failed): void {
+    if ($failing !== '' && str_starts_with(strtolower($query), $failing)) {
+        $failed++;
+        throw new RuntimeException('Read-only database');
+    }
+});
+$failing = 'update';
+verify($creds->access($tokens['access_token'], $resource) !== null && $failed === 1, 'A failed write does not refuse the token');
+$failing = '';
+
+// Rows that expired over 30 days ago are removed, but never the root of a connection that is still alive.
+$rows()->delete();
+$old = time() - 31 * 86400;
+$alive = $issue();
+$family = $rows()->value('family');
+$rows()->where('kind', '<>', 'refresh')->update(['expires_at' => $old]);
+$issue();
+$rows()->where('family', '<>', $family)->update(['expires_at' => $old]);
+$recent = $issue();
+$rows()->where('digest', hash('sha256', $recent['access_token']))->update(['expires_at' => time() - 29 * 86400]);
+$issue();
+$issue();
+verify($rows()->where('family', $family)->orderBy('kind')->pluck('kind')->all() === ['code', 'refresh'], 'The live connection keeps its root');
+verify($rows()->where('expires_at', '<=', $old)->where('family', '<>', $family)->count() === 0, 'Dead connections are removed completely');
+verify($rows()->where('digest', hash('sha256', $recent['access_token']))->exists(), 'Recently expired rows stay');
+verify(isset($creds->exchange('refresh', $alive['refresh_token'], 'test', $resource, null, null)['access_token']), 'An old connection still refreshes');
+$code = $creds->code($grant, $redirect, $challenge);
+$rows()->where('digest', '<>', hash('sha256', $code))->update(['expires_at' => $old]);
+$before = $failed;
+$failing = 'delete';
+verify(isset($creds->exchange('code', $code, 'test', $resource, $redirect, $verifier)['access_token']) && $failed > $before,
+    'A failed clean-up does not refuse the exchange');
+$failing = '';
+$insert = [];
+foreach (range(1, 600) as $number) {
+    $insert[] = ['digest' => hash('sha256', "old-$number"), 'family' => hash('sha256', "old-$number"), 'kind' => 'access', 'client_id' => 'test',
+        'user_id' => 7, 'resource' => $resource, 'scopes' => 'mcp:read', 'expires_at' => $old];
+}
+$rows()->delete();
+foreach (array_chunk($insert, 50) as $chunk) {
+    $rows()->insert($chunk);
+}
+$issue();
+verify($rows()->where('expires_at', $old)->count() === 100, 'One exchange removes a limited number of rows');
 
 if ($mysql) {
     $name = $connection->getTablePrefix() . 'eoas_credentials';
