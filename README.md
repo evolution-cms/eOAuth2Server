@@ -1,7 +1,7 @@
 # eOAuth2Server
 OAuth2 server enables connection for OAuth2 clients (such as AI chats, accounting sites, other Evo sites with aSocialAuth or similar OAuth2 client)
 
-The Evolution CMS package is `evolution-cms/eopenauthserver`.
+The Evolution CMS package is `evolution-cms/eoauth2server`.
 
 OAuth authorization for Evolution CMS resources. An OAuth client can open a browser sign-in, request permission to access a resource, and make calls with the signed-in manager's permissions. eMCP is the first consumer.
 
@@ -73,9 +73,13 @@ $clients->deleteForUser($userId, $clientId);         // also ends its connection
 
 `createForUser` also takes a list of callbacks and a name. Without callbacks it uses the exact ones of the application; an application that only has callbacks with a variable segment needs the callback from the chat. Invalid input throws `InvalidInput` with the public properties `field` (`user`, `app`, `name` or `redirect_uris`) and `reason`. The secret is returned once and only its hash is stored. An entry of the list has `client_id`, `user_id`, `app`, `app_name`, `enabled`, `name`, `redirect_uris`, `created_at` and `last_used_at`.
 
+## Upgrade from the previous Composer package name
+
+This package replaces the installation name `evolution-cms/eopenauthserver`. The old and new packages must not be installed together: they register the same service provider. Once a compatible release of the new package is available, back up your database, test on a staging copy, and update the root Composer requirements and lockfile together to remove the old name and add the new one. Keep the existing settings and database tables; the PHP namespace, settings filename, and migration identities have not changed in this rename. Run the usual migrations for the new release. If another package requires the old name, update that dependency first.
+
 ## Connect a chat
 
-Install `evolution-cms/eopenauthserver` and a build of `evolution-cms/emcp` with the OAuth bridge in Evo 3.5.11 or later, then run `php artisan migrate` from the `core` directory.
+Install `evolution-cms/eoauth2server` and a build of `evolution-cms/emcp` with the OAuth bridge in Evo 3.5.11 or later, then run `php artisan migrate` from the `core` directory.
 
 1. Set `issuer` to the public origin of the site in `core/custom/config/cms/settings/eOpenAuthServer.php`, for example `'issuer' => 'https://your-site.example'`.
 2. Route the discovery addresses to Evo (see the web server rules below).

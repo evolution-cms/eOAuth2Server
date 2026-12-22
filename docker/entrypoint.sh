@@ -25,7 +25,7 @@ if [[ ! -f core/storage/eoas-demo-ready ]]; then
         {"type": "path", "url": "../../../../../eoas", "options": {"symlink": true}},
         {"type": "path", "url": "../../../../../emcp", "options": {"symlink": true}}
     ],
-    "require": {"evolution-cms/eopenauthserver": "*@dev", "evolution-cms/emcp": "*@dev"}
+    "require": {"evolution-cms/eoauth2server": "*@dev", "evolution-cms/emcp": "*@dev"}
 }
 JSON
     cp /eoas/docker/demo-config.php core/custom/config/cms/settings/eOpenAuthServer.php
@@ -34,7 +34,7 @@ JSON
 return ['auth' => ['mode' => 'pat', 'oauth' => ['enabled' => true]], 'security' => ['enable_write_tools' => true]];
 PHP
     (cd core && composer update --no-dev --prefer-dist --no-interaction --optimize-autoloader \
-        evolution-cms/eopenauthserver evolution-cms/emcp --with-all-dependencies)
+        evolution-cms/eoauth2server evolution-cms/emcp --with-all-dependencies)
     rm -f core/storage/cache/env.php
     touch core/storage/eoas-demo-ready
 fi

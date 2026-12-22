@@ -1,5 +1,5 @@
 {
-  "name": "evolution-cms/eopenauthserver",
+  "name": "evolution-cms/eoauth2server",
   "description": "OAuth authorization for Evolution CMS resources",
   "license": "GPL-3.0-or-later",
   "type": "evolutioncms-plugin",
@@ -7,6 +7,9 @@
     "php": "^8.3",
     "ext-curl": "*",
     "evolution-cms/evolution": "^3.5.11"
+  },
+  "conflict": {
+    "evolution-cms/eopenauthserver": "*"
   },
   "autoload": {
     "psr-4": { "EvolutionCMS\\eOpenAuthServer\\": "src/" }
