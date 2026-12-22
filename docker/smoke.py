@@ -62,6 +62,8 @@ metadata_url = re.search(r'resource_metadata="([^"]+)"', headers["WWW-Authentica
 metadata = json.loads(request(metadata_url)[1])
 assert metadata["resource"] == resource and metadata["authorization_servers"] == [base]
 server = json.loads(request(base + "/.well-known/oauth-authorization-server")[1])
+assert set(metadata["scopes_supported"]) | {"offline_access"} == set(server["scopes_supported"])
+assert "offline_access" not in metadata["scopes_supported"]
 assert server["issuer"] == base and server["code_challenge_methods_supported"] == ["S256"]
 
 verifier = secrets.token_urlsafe(48)

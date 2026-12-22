@@ -52,7 +52,7 @@ return [
         ],
         'resources' => [
             'title' => 'Adresser til chats',
-            'intro' => 'Kopiér adressen, og indsæt den i chatten som en ny connector: i Claude under Settings → Connectors → Add custom connector, i ChatGPT under Settings → Apps & Connectors → Create (med udviklertilstand slået til). Hvis chatten spørger, hvordan du vil logge ind, skal du vælge OAuth.',
+            'intro' => 'Kopiér adressen, og indsæt den i chatten som en ny connector: i Claude under Customize → Connectors → Add → Add custom connector, i ChatGPT under Plugins → + → Add custom MCP server (OpenAI angiver dette for abonnementerne Business, Enterprise og Edu). Hvis chatten spørger, hvordan du vil logge ind, skal du vælge OAuth.',
             'copy' => 'Kopiér',
             'copied' => 'Kopieret',
             'empty' => 'Ingen installeret pakke tilbyder en ressource.',

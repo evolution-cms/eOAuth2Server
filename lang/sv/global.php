@@ -52,7 +52,7 @@ return [
         ],
         'resources' => [
             'title' => 'Adresser för chattar',
-            'intro' => 'Kopiera adressen och klistra in den i chatten som en ny koppling: i Claude under Settings → Connectors → Add custom connector, i ChatGPT under Settings → Apps & Connectors → Create (med utvecklarläget påslaget). Om chatten frågar hur du vill logga in väljer du OAuth.',
+            'intro' => 'Kopiera adressen och klistra in den i chatten som en ny koppling: i Claude under Customize → Connectors → Add → Add custom connector, i ChatGPT under Plugins → + → Add custom MCP server (OpenAI anger detta för abonnemangen Business, Enterprise och Edu). Om chatten frågar hur du vill logga in väljer du OAuth.',
             'copy' => 'Kopiera',
             'copied' => 'Kopierad',
             'empty' => 'Inget installerat paket erbjuder någon resurs.',

@@ -52,7 +52,7 @@ return [
         ],
         'resources' => [
             'title' => 'チャット用アドレス',
-            'intro' => 'アドレスをコピーし、新しいコネクターとしてチャットに貼り付けてください。Claude では Settings → Connectors → Add custom connector、ChatGPT では Settings → Apps & Connectors → Create（開発者モードをオンにした状態）で追加します。サインイン方法を尋ねられたら、OAuth を選択してください。',
+            'intro' => 'アドレスをコピーし、新しいコネクターとしてチャットに貼り付けてください。Claude では Customize → Connectors → Add → Add custom connector、ChatGPT では Plugins → + → Add custom MCP server（OpenAI の案内では Business、Enterprise、Edu プランが対象）で追加します。サインイン方法を尋ねられたら、OAuth を選択してください。',
             'copy' => 'コピー',
             'copied' => 'コピーしました',
             'empty' => 'リソースを提供するインストール済みパッケージはありません。',

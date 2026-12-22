@@ -25,6 +25,7 @@ final class Controller
     {
         $issuer = $this->checkIssuer($request);
         $methods = ClientRegistry::AUTH_METHODS;
+        $scopes = array_merge([], ...array_map('array_keys', array_column($this->resources->all(), 'scopes')));
 
         return $this->discovery([
             'issuer' => $issuer,
@@ -32,6 +33,8 @@ final class Controller
             'token_endpoint' => $issuer . '/oauth/token',
             'revocation_endpoint' => $issuer . '/oauth/revoke',
             'registration_endpoint' => $issuer . '/oauth/register',
+            // Some chats ask for refresh tokens only when offline_access is listed; every grant has one here.
+            'scopes_supported' => array_values(array_unique([...$scopes, 'offline_access'])),
             'response_types_supported' => ['code'],
             'response_modes_supported' => ['query'],
             'grant_types_supported' => ['authorization_code', 'refresh_token'],

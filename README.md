@@ -22,7 +22,7 @@ The issuer itself is only set in the configuration file. Every change is written
 
 ## Applications and dynamic registration
 
-A chat can register itself at `POST /oauth/register` ([RFC 7591](https://www.rfc-editor.org/rfc/rfc7591)) when all its callback URLs belong to one enabled application. ChatGPT, Claude, Google Gemini, Perplexity, Grok, Microsoft Copilot, GitHub Copilot (VS Code) and Mistral Le Chat are built in and enabled by default. Any other callback is refused.
+A chat can register itself at `POST /oauth/register` ([RFC 7591](https://www.rfc-editor.org/rfc/rfc7591)) when all its callback URLs belong to one enabled application. ChatGPT, Claude, Google Gemini, Perplexity, Grok, Microsoft Copilot, Microsoft 365 Copilot, GitHub Copilot (VS Code) and Mistral Le Chat are built in and enabled by default. Any other callback is refused.
 
 - Callbacks are compared byte for byte. Some applications allow one variable segment at the end of the path, but a client can only use the exact callbacks it registered.
 - Disabling an application stops its clients at once: new sign-ins, refreshes and issued access tokens are refused until it is enabled again.
@@ -31,7 +31,7 @@ A chat can register itself at `POST /oauth/register` ([RFC 7591](https://www.rfc
 
 ## Client ID metadata documents
 
-A chat can also use the HTTPS URL of its [client ID metadata document](https://datatracker.ietf.org/doc/draft-ietf-oauth-client-id-metadata-document/) as the `client_id`, without registering first. The URL must be on a document host of an enabled application. ChatGPT, Claude and GitHub Copilot (VS Code) have one.
+A chat can also use the HTTPS URL of its [client ID metadata document](https://datatracker.ietf.org/doc/draft-ietf-oauth-client-id-metadata-document/) as the `client_id`, without registering first. The URL must be on a document host of an enabled application. ChatGPT, Claude, Grok and GitHub Copilot (VS Code) have one.
 
 - The server downloads the document only when a sign-in starts. The site needs the PHP cURL extension, DNS and direct outgoing HTTPS; proxy settings from the environment are ignored.
 - The URL must not have a port, user info, a query or a fragment, and can have up to 191 characters. Hosts that resolve to any private or reserved address are refused, redirects are not followed, and a document can have up to 64 KB.
@@ -75,7 +75,22 @@ $clients->deleteForUser($userId, $clientId);         // also ends its connection
 
 ## Upgrade from the previous Composer package name
 
-This package replaces the installation name `evolution-cms/eopenauthserver`. The old and new packages must not be installed together: they register the same service provider. Once a compatible release of the new package is available, back up your database, test on a staging copy, and update the root Composer requirements and lockfile together to remove the old name and add the new one. Keep the existing settings and database tables; the PHP namespace, settings filename, and migration identities have not changed in this rename. Run the usual migrations for the new release. If another package requires the old name, update that dependency first.
+This package replaces the installation name `evolution-cms/eopenauthserver`. The two cannot be installed together: they register the same service provider, and Composer refuses the new one while the old one is required. Remove the old name first. Back up the site and its database, then run from the `core` directory:
+
+```bash
+php artisan package:removerequire evolution-cms/eopenauthserver
+php artisan package:installrequire evolution-cms/eoauth2server "^0.2"
+php artisan migrate --force
+composer optimize
+```
+
+- `package:removerequire` takes the package out of `core/custom/composer.json` and runs Composer, which deletes it from `vendor`, and Evo drops its service provider file. No separate `composer install` is needed here.
+- `composer optimize` is a script of the Evo core: it runs `composer install --no-dev` and rebuilds the optimized autoloader. Use `composer optimize-dev` on a development copy to keep the development packages.
+- Between the first two commands the site works, but chats connected through OAuth are refused.
+- The settings file `core/custom/config/cms/settings/eOpenAuthServer.php`, the database tables and the connections in them stay. The PHP namespace and the migration names did not change.
+- If the old name is required elsewhere (the root `composer.json` or another package), `package:removerequire` does not remove it. `composer why evolution-cms/eopenauthserver` shows who needs it; update that first.
+
+Checked on Evolution CMS 3.5.11, from `evolution-cms/eopenauthserver` 0.1.0 to `evolution-cms/eoauth2server` 0.2.0.
 
 ## Connect a chat
 
@@ -93,17 +108,33 @@ The **OAuth access** page checks the issuer and the discovery addresses, and sho
 | Application | How it connects | Where the callback comes from |
 |---|---|---|
 | ChatGPT | Client ID metadata document or dynamic registration | OpenAI; the document was checked |
-| Claude | Client ID metadata document or dynamic registration | The document of claude.ai was checked |
+| Claude | Client ID metadata document or dynamic registration | Anthropic; the document of claude.ai was checked |
 | GitHub Copilot (VS Code) | Client ID metadata document or dynamic registration | VS Code documentation; the document was checked |
+| Grok | Client ID metadata document or dynamic registration | The document of grok.com; the xAI help does not name it |
 | Perplexity | Dynamic registration, or a manual client | Perplexity Help Center |
-| Microsoft Copilot | Dynamic registration, or a manual client | Modes: Microsoft Learn. Address: third-party reports |
-| Grok | Dynamic registration | Third-party reports; xAI does not document it |
-| Google Gemini | Manual client | Google Cloud documentation for Enterprise; third-party article for the Gemini app |
-| Mistral Le Chat | Dynamic registration, or a manual client | Third-party reports that contradict each other |
+| Google Gemini | Dynamic registration (Gemini app), or a manual client (Gemini Enterprise) | Google documentation |
+| Microsoft Copilot (Copilot Studio) | Dynamic registration, or a manual client | Microsoft Learn |
+| Microsoft 365 Copilot | Manual client | Microsoft Learn |
+| Mistral Le Chat | Dynamic registration, or a manual client | Third-party reports; Mistral does not document it |
+
+Where to paste the address, according to the vendors' help pages in December 2026:
+
+| Chat | Path | Who can |
+|---|---|---|
+| [Claude](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) | **Customize → Connectors → Add → Add custom connector**. Team and Enterprise: an owner adds it under **Organization settings → Connectors → Add → Custom → Web**, then members click **Connect** | Every plan; Free is limited to one |
+| [ChatGPT](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) | **Plugins → + → Add custom MCP server**: name, address under **Connection**, **OAuth**, then **Create as a plugin**. Developer mode is no longer needed | Business, Enterprise and Edu; the page does not list other plans |
+| [Gemini app](https://support.google.com/gemini/answer/17209137) | **Settings → Connected Apps → Add a custom app** | Personal accounts, 18 or over, in the US, in English |
+| [Gemini Enterprise](https://docs.cloud.google.com/gemini-enterprise/client/enterprise/admin/custom-mcp-server) | **Library → Connectors → Add MCP Server** with a client ID and secret; turn on PKCE support if the form has it | An administrator |
+| [Perplexity](https://www.perplexity.ai/help-center/en/articles/13915507-adding-custom-remote-connectors) | **Plugins → Add custom → Add MCP connector → Remote**; authentication **OAuth**, transport **Streamable HTTP** | Pro, Max and Enterprise |
+| [Grok](https://docs.grok.com/grok/connectors) | **grok.com/connectors → New Connector → Custom**. Business: an administrator adds it in console.x.ai first | Every plan |
+| [Mistral](https://docs.mistral.ai/vibe/work/web/connectors/mcp-connectors) | **Connectors → Add Connector → Custom MCP Connector** | An administrator; on Free and Pro, the account owner |
+| [Copilot Studio](https://learn.microsoft.com/en-us/microsoft-copilot-studio/mcp-add-existing-server-to-agent) | **Tools → Add a tool → New tool → Model Context Protocol**; **OAuth 2.0 → Dynamic discovery** | The maker of an agent |
+| [Microsoft 365 Copilot](https://learn.microsoft.com/en-us/microsoft-365/copilot/connectors/set-up-custom-federated-connectors) | Register the client ID and secret in the Teams Developer Portal, then admin center → **Copilot → Connectors → Gallery → Create a new connector** | An administrator |
+| [VS Code](https://code.visualstudio.com/docs/agent-customization/mcp-servers) | **MCP: Add Server → HTTP** | On Business and Enterprise an administrator first allows MCP servers |
 
 DeepSeek and Meta AI are not built in: no way was found to connect an own MCP server to them through OAuth. An administrator can add an application with its callback on the **OAuth access** page.
 
-Gemini and, probably, Le Chat ask for a client ID and a secret. Create them on **Tools → MCP tokens**: pick the application, copy the client ID and the secret (shown once) into the chat. If the application only has callbacks with a variable segment, paste the callback that the chat shows.
+Gemini Enterprise and Microsoft 365 Copilot ask for a client ID and a secret; some others accept them. Create them on **Tools → MCP tokens**: pick the application, copy the client ID and the secret (shown once) into the chat. If the application only has callbacks with a variable segment, paste the callback that the chat shows.
 
 ### Web server
 
@@ -128,6 +159,10 @@ Sites that end their addresses with a slash are supported: the discovery address
 
 Turn an application off on the **OAuth access** page. Its clients cannot sign in or refresh, and the access tokens that it already issued stop working at once. Turning it on again restores the tokens that have not expired.
 
+### Staying connected
+
+Every approval gives a refresh token, whether or not the chat asked for `offline_access`. The authorization server metadata lists `offline_access`, because ChatGPT and Claude look for it there. A refresh token works once and is replaced by a new one. Google asks servers [not to rotate refresh tokens](https://developers.google.com/connected-apps/mcp/oauth) for the Gemini app, so whether the Gemini app stays connected has to be tried.
+
 ### Permissions
 
 The approval page offers every permission of the resource that the manager has: `mcp:read` and `mcp:call` are ticked, the others are only marked when the chat asked for them. The token gets what was ticked. Whether write tools exist at all is decided by the site-wide switches on the **MCP settings** page of eMCP (`enable_write_tools` and the others), not by the OAuth settings. A call without `mcp:write` answers 403, and its `WWW-Authenticate` header names the granted permissions plus the missing one.
@@ -136,7 +171,7 @@ The approval page offers every permission of the resource that the manager has: 
 
 - Checked on a Docker stand with Evolution CMS 3.5 and eMCP: discovery, sign-in to the manager and return to the approval page, PKCE, dynamic registration, a client ID metadata document served by the stand itself on loopback, refusal of a foreign callback, the permission choice, a refusal without `mcp:write`, a write after approval, switching an application off and on, creating and deleting a manual client, and disconnecting.
 - The same unit and storage tests run on MySQL 8.0, 8.4 and MariaDB 10.11 in CI.
-- Not verified: a real ChatGPT, Claude, Gemini, Perplexity, Grok, Copilot, GitHub Copilot or Le Chat connection. The callbacks of the last five come from documentation or reports that may be out of date. A callback that is wrong shows up as an error page with the callback host.
+- Not verified: a real ChatGPT, Claude, Gemini, Perplexity, Grok, Copilot, Microsoft 365 Copilot, GitHub Copilot or Le Chat connection. The callbacks come from documentation, client documents or reports that may be out of date. A callback that is wrong shows up as an error page with the callback host.
 
 Links:
 

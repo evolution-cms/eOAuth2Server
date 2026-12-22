@@ -52,7 +52,7 @@ return [
         ],
         'resources' => [
             'title' => 'Addresses for chats',
-            'intro' => 'Copy the address and paste it into the chat as a new connector: in Claude under Settings → Connectors → Add custom connector, in ChatGPT under Settings → Apps & Connectors → Create (with developer mode on). If the chat asks how to sign in, choose OAuth.',
+            'intro' => 'Copy the address and paste it into the chat as a new connector: in Claude under Customize → Connectors → Add → Add custom connector, in ChatGPT under Plugins → + → Add custom MCP server (OpenAI lists this for Business, Enterprise and Edu plans). If the chat asks how to sign in, choose OAuth.',
             'copy' => 'Copy',
             'copied' => 'Copied',
             'empty' => 'No installed package offers a resource.',

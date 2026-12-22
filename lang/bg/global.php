@@ -52,7 +52,7 @@ return [
         ],
         'resources' => [
             'title' => 'Адреси за чатове',
-            'intro' => 'Копирайте адреса и го поставете в чата като нов конектор: в Claude чрез Settings → Connectors → Add custom connector, в ChatGPT чрез Settings → Apps & Connectors → Create (с включен режим за разработчици). Ако чатът попита как да влезете, изберете OAuth.',
+            'intro' => 'Копирайте адреса и го поставете в чата като нов конектор: в Claude чрез Customize → Connectors → Add → Add custom connector, в ChatGPT чрез Plugins → + → Add custom MCP server (OpenAI посочва това за плановете Business, Enterprise и Edu). Ако чатът попита как да влезете, изберете OAuth.',
             'copy' => 'Копиране',
             'copied' => 'Копирано',
             'empty' => 'Нито един инсталиран пакет не предлага ресурс.',

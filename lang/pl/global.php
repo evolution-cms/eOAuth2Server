@@ -52,7 +52,7 @@ return [
         ],
         'resources' => [
             'title' => 'Adresy dla czatów',
-            'intro' => 'Skopiuj adres i wklej go w czacie jako nowy konektor: w Claude w Settings → Connectors → Add custom connector, w ChatGPT w Settings → Apps & Connectors → Create (z włączonym trybem dewelopera). Jeśli czat zapyta, jak się zalogować, wybierz OAuth.',
+            'intro' => 'Skopiuj adres i wklej go w czacie jako nowy konektor: w Claude w Customize → Connectors → Add → Add custom connector, w ChatGPT w Plugins → + → Add custom MCP server (OpenAI podaje to dla planów Business, Enterprise i Edu). Jeśli czat zapyta, jak się zalogować, wybierz OAuth.',
             'copy' => 'Kopiuj',
             'copied' => 'Skopiowano',
             'empty' => 'Żaden zainstalowany pakiet nie udostępnia zasobu.',

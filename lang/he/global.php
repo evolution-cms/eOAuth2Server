@@ -52,7 +52,7 @@ return [
         ],
         'resources' => [
             'title' => 'כתובות לצ׳אטים',
-            'intro' => 'העתיקו את הכתובת והדביקו אותה בצ׳אט כמחבר חדש: ב-Claude תחת Settings → Connectors → Add custom connector, ב-ChatGPT תחת Settings → Apps & Connectors → Create (כשמצב המפתחים מופעל). אם הצ׳אט שואל איך להתחבר, בחרו OAuth.',
+            'intro' => 'העתיקו את הכתובת והדביקו אותה בצ׳אט כמחבר חדש: ב-Claude תחת Customize → Connectors → Add → Add custom connector, ב-ChatGPT תחת Plugins → + → Add custom MCP server (OpenAI מציינת זאת עבור התוכניות Business, Enterprise ו-Edu). אם הצ׳אט שואל איך להתחבר, בחרו OAuth.',
             'copy' => 'העתקה',
             'copied' => 'הועתק',
             'empty' => 'אף חבילה מותקנת אינה מציעה משאב.',

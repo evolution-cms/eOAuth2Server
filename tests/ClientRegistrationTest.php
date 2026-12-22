@@ -32,6 +32,8 @@ $refuses = static function (string $error, array|string $metadata, string $test,
 
 $metadata = $controller->metadata(Request::create("$origin/oauth/metadata"))->getData(true);
 verify($metadata['registration_endpoint'] === "$origin/oauth/register", 'Registration endpoint is advertised');
+$scopes = array_keys(array_merge(...array_column(app(\EvolutionCMS\eOpenAuthServer\ResourceRegistry::class)->all(), 'scopes')));
+verify($metadata['scopes_supported'] === [...$scopes, 'offline_access'], 'The scopes of the resources and offline_access are advertised');
 
 $response = $register(['redirect_uris' => [$uri], 'token_endpoint_auth_method' => 'none',
     'client_name' => "Chat\u{202e}GPT\n", 'logo_uri' => 'https://evil.example.test/x']);

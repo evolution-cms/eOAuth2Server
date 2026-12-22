@@ -26,13 +26,18 @@ final class AppCatalog
         'gemini' => ['Google Gemini', [
             'https://vertexaisearch.cloud.google.com/oauth-redirect',
             'https://oauth-redirect.googleusercontent.com/r/*',
-        ], [], ['manual']],
+            'https://oauth-redirect.googleusercontent.com/a/*',
+        ], [], ['dcr', 'manual']],
         'perplexity' => ['Perplexity', [
             'https://www.perplexity.ai/rest/connections/oauth_callback',
             'https://enterprise.perplexity.ai/rest/connections/oauth_callback',
         ], [], ['dcr', 'manual']],
-        'grok' => ['Grok', ['https://grok.com/connectors-oauth-exchange-code/'], [], ['dcr']],
+        'grok' => ['Grok', [
+            'https://grok.com/connectors-oauth-exchange-code/',
+            'https://console.x.ai/connectors-oauth-exchange-code/',
+        ], ['grok.com'], ['cimd', 'dcr']],
         'copilot' => ['Microsoft Copilot', ['https://global.consent.azure-apim.net/redirect/*'], [], ['dcr', 'manual']],
+        'm365' => ['Microsoft 365 Copilot', ['https://teams.microsoft.com/api/platform/v1.0/oAuthRedirect'], [], ['manual']],
         'github' => ['GitHub Copilot (VS Code)', [
             'https://vscode.dev/redirect',
             'http://127.0.0.1:33418/',

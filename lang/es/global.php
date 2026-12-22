@@ -52,7 +52,7 @@ return [
         ],
         'resources' => [
             'title' => 'Direcciones para chats',
-            'intro' => 'Copie la dirección y péguela en el chat como un nuevo conector: en Claude, en Settings → Connectors → Add custom connector; en ChatGPT, en Settings → Apps & Connectors → Create (con el modo de desarrollador activado). Si el chat pregunta cómo iniciar sesión, elija OAuth.',
+            'intro' => 'Copie la dirección y péguela en el chat como un nuevo conector: en Claude, en Customize → Connectors → Add → Add custom connector; en ChatGPT, en Plugins → + → Add custom MCP server (OpenAI lo indica para los planes Business, Enterprise y Edu). Si el chat pregunta cómo iniciar sesión, elija OAuth.',
             'copy' => 'Copiar',
             'copied' => 'Copiado',
             'empty' => 'Ningún paquete instalado ofrece un recurso.',

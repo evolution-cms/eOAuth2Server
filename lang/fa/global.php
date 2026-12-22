@@ -52,7 +52,7 @@ return [
         ],
         'resources' => [
             'title' => 'نشانی‌ها برای چت‌ها',
-            'intro' => 'نشانی را کپی کنید و آن را به‌عنوان یک رابط جدید در چت جای‌گذاری کنید: در Claude از مسیر Settings → Connectors → Add custom connector، در ChatGPT از مسیر Settings → Apps & Connectors → Create (با حالت توسعه‌دهنده روشن). اگر چت پرسید چگونه وارد شوید، OAuth را انتخاب کنید.',
+            'intro' => 'نشانی را کپی کنید و آن را به‌عنوان یک رابط جدید در چت جای‌گذاری کنید: در Claude از مسیر Customize → Connectors → Add → Add custom connector، در ChatGPT از مسیر Plugins → + → Add custom MCP server (OpenAI این امکان را برای طرح‌های Business، Enterprise و Edu ذکر کرده است). اگر چت پرسید چگونه وارد شوید، OAuth را انتخاب کنید.',
             'copy' => 'کپی',
             'copied' => 'کپی شد',
             'empty' => 'هیچ بسته نصب‌شده‌ای منبعی ارائه نمی‌دهد.',
