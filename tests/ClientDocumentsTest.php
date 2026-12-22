@@ -67,11 +67,11 @@ $clients = new ClientRegistry();
 verify($supported() === true, 'Client documents are advertised');
 verify(!in_array('private_key_jwt', $controller->metadata(Request::create("$origin/oauth/metadata"))
     ->getData(true)['token_endpoint_auth_methods_supported'], true), 'private_key_jwt is not advertised');
-foreach (['chatgpt', 'claude', 'github'] as $key) {
+foreach (['chatgpt', 'claude', 'grok', 'github'] as $key) {
     $apps->setEnabled($key, false);
 }
 verify($supported() === false, 'No enabled application has a document host');
-foreach (['chatgpt', 'claude', 'github'] as $key) {
+foreach (['chatgpt', 'claude', 'grok', 'github'] as $key) {
     $apps->setEnabled($key, true);
 }
 
@@ -122,6 +122,14 @@ verify($refused($authorize($chatgpt, 'https://elsewhere.example.test/cb')), 'Cal
 
 $serve(['client_id' => $claude, 'client_name' => 'Claude', 'redirect_uris' => [$claudeUri], 'token_endpoint_auth_method' => 'none'], $claude);
 verify($accepted($authorize($claude, $claudeUri), $claudeUri), 'Document with the method "none" only');
+
+// The document that grok.com publishes, with callbacks on loopback that nobody can use here.
+$grok = 'https://grok.com/oauth/mcp-client.json';
+$grokUris = ['https://grok.com/connectors-oauth-exchange-code/', 'https://console.x.ai/connectors-oauth-exchange-code/'];
+$serve(['client_id' => $grok, 'client_name' => 'Grok', 'redirect_uris' => [...$grokUris, 'http://localhost:8787/callback', 'http://127.0.0.1:8787/callback'],
+    'token_endpoint_auth_method' => 'none'], $grok);
+verify($accepted($authorize($grok, $grokUris[0]), $grokUris[0]) && $clients->find($grok)['redirect_uris'] === $grokUris, 'Document of Grok');
+verify($refused($authorize($grok, 'http://localhost:8787/callback')), 'Loopback callback of Grok');
 
 // Failures keep a valid copy, and are not repeated for a minute.
 foreach ([

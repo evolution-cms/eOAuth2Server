@@ -52,7 +52,7 @@ return [
         ],
         'resources' => [
             'title' => 'Adressen voor chats',
-            'intro' => 'Kopieer het adres en plak het in de chat als nieuwe connector: in Claude onder Settings → Connectors → Add custom connector, in ChatGPT onder Settings → Apps & Connectors → Create (met de ontwikkelaarsmodus aan). Als de chat vraagt hoe u wilt inloggen, kies dan OAuth.',
+            'intro' => 'Kopieer het adres en plak het in de chat als nieuwe connector: in Claude onder Customize → Connectors → Add → Add custom connector, in ChatGPT onder Plugins → + → Add custom MCP server (OpenAI vermeldt dit voor de abonnementen Business, Enterprise en Edu). Als de chat vraagt hoe u wilt inloggen, kies dan OAuth.',
             'copy' => 'Kopiëren',
             'copied' => 'Gekopieerd',
             'empty' => 'Geen geïnstalleerd pakket biedt een bron aan.',

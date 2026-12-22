@@ -52,7 +52,7 @@ return [
         ],
         'resources' => [
             'title' => 'Adresy pro chaty',
-            'intro' => 'Zkopírujte adresu a vložte ji do chatu jako nový konektor: v Claude v Settings → Connectors → Add custom connector, v ChatGPT v Settings → Apps & Connectors → Create (se zapnutým režimem pro vývojáře). Pokud se chat zeptá, jak se přihlásit, zvolte OAuth.',
+            'intro' => 'Zkopírujte adresu a vložte ji do chatu jako nový konektor: v Claude v Customize → Connectors → Add → Add custom connector, v ChatGPT v Plugins → + → Add custom MCP server (OpenAI to uvádí pro tarify Business, Enterprise a Edu). Pokud se chat zeptá, jak se přihlásit, zvolte OAuth.',
             'copy' => 'Kopírovat',
             'copied' => 'Zkopírováno',
             'empty' => 'Žádný nainstalovaný balíček nenabízí zdroj.',

@@ -52,7 +52,7 @@ return [
         ],
         'resources' => [
             'title' => '聊天用地址',
-            'intro' => '复制地址，并在聊天中将其添加为新的连接器：在 Claude 中通过 Settings → Connectors → Add custom connector，在 ChatGPT 中通过 Settings → Apps & Connectors → Create（需开启开发者模式）。如果聊天询问登录方式，请选择 OAuth。',
+            'intro' => '复制地址，并在聊天中将其添加为新的连接器：在 Claude 中通过 Customize → Connectors → Add → Add custom connector，在 ChatGPT 中通过 Plugins → + → Add custom MCP server（OpenAI 说明此功能适用于 Business、Enterprise 和 Edu 方案）。如果聊天询问登录方式，请选择 OAuth。',
             'copy' => '复制',
             'copied' => '已复制',
             'empty' => '没有已安装的包提供资源。',

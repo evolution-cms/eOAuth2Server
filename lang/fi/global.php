@@ -52,7 +52,7 @@ return [
         ],
         'resources' => [
             'title' => 'Chattien osoitteet',
-            'intro' => 'Kopioi osoite ja liitä se chattiin uutena liittimenä: Claudessa kohdassa Settings → Connectors → Add custom connector, ChatGPT:ssä kohdassa Settings → Apps & Connectors → Create (kehittäjätila päällä). Jos chat kysyy, miten kirjaudut sisään, valitse OAuth.',
+            'intro' => 'Kopioi osoite ja liitä se chattiin uutena liittimenä: Claudessa kohdassa Customize → Connectors → Add → Add custom connector, ChatGPT:ssä kohdassa Plugins → + → Add custom MCP server (OpenAI ilmoittaa tämän Business-, Enterprise- ja Edu-tilauksille). Jos chat kysyy, miten kirjaudut sisään, valitse OAuth.',
             'copy' => 'Kopioi',
             'copied' => 'Kopioitu',
             'empty' => 'Mikään asennettu paketti ei tarjoa resurssia.',

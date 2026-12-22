@@ -12,7 +12,7 @@ require __DIR__ . '/bootstrap.php';
 $connection = boot(['2026_12_15_000001_create_eoas_apps_and_clients'])->getConnection();
 $apps = new AppCatalog();
 
-verify(array_keys($apps->enabled()) === ['chatgpt', 'claude', 'gemini', 'perplexity', 'grok', 'copilot', 'github', 'mistral'],
+verify(array_keys($apps->enabled()) === ['chatgpt', 'claude', 'gemini', 'perplexity', 'grok', 'copilot', 'm365', 'github', 'mistral'],
     'Built-in applications are enabled by default');
 foreach ($apps->all() as $app) {
     foreach ($app['callbacks'] as $callback) {
@@ -49,6 +49,8 @@ foreach ([
     'line break' => "https://chatgpt.com/connector/oauth/abc\n",
     'literal star' => 'https://chatgpt.com/connector/oauth/*',
     'exact callback with query' => 'https://claude.ai/api/mcp/auth_callback?x=1',
+    'Google test host' => 'https://oauth-redirect-test.googleusercontent.com/r/abc',
+    'Grok on loopback' => 'http://localhost:8787/callback',
     'exact callback without its slash' => 'https://grok.com/connectors-oauth-exchange-code',
     'loopback port' => 'http://127.0.0.1:33419/',
     'loopback without port' => 'http://127.0.0.1/',
