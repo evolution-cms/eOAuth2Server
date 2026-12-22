@@ -22,42 +22,44 @@ final class ClientRegistry
         if (array_key_exists($id, $clients)) {
             $client = self::validated($clients[$id]);
 
-            return $client === null ? null : ['app' => null] + $client;
+            return $client === null ? null : ['app' => null, 'owner' => null] + $client;
         }
 
         $client = $this->store->find($id);
         $app = $client === null ? null : $this->apps->find($client['app_key']);
+        // Checked again on use, so that a removed host or a disabled development flag takes effect at once.
+        if ($app !== null && $client['kind'] === 'cimd'
+            && !in_array(ClientDocumentFetcher::parse($id)['host'] ?? null, $app['cimd_hosts'], true)) {
+            return null;
+        }
+        $owner = null;
+        if ($client !== null && $client['kind'] === 'manual' && ($owner = $client['user_id']) < 1) {
+            return null;
+        }
 
+        // "owner" is the only manager who may use the client, or null for a client that managers share.
         // "name" is the allowlisted one; "client_name" is what the client calls itself.
-        return $app === null ? null : self::validated(['name' => $app['name'], 'app' => $app] + $client);
+        return $app === null ? null : self::validated(['name' => $app['name'], 'app' => $app, 'owner' => $owner] + $client);
     }
 
-    /**
-     * Creates a confidential client for an application. Without explicit callbacks it gets the exact ones of the application.
-     * The returned secret is not stored and cannot be shown again.
-     */
-    public function createManual(string $appKey, array $redirectUris = [], string $name = ''): array
+    /** Names a stored client for its owner, even while its application is disabled. Grants nothing: use find() for that. */
+    public function describe(string $id): ?array
     {
-        $app = $this->apps->find($appKey) ?? throw new InvalidInput('app', 'unknown');
-        $name = trim($name);
-        if (!preg_match('~^\P{C}{0,100}$~Du', $name)) {
-            throw new InvalidInput('name', 'invalid');
-        }
-        if ($redirectUris === []) {
-            $redirectUris = array_values(array_filter($app['callbacks'],
-                static fn(string $callback): bool => CallbackPattern::parse($callback)?->isExact() ?? false));
-            if ($redirectUris === []) {
-                throw new InvalidInput('redirect_uris', 'required');
-            }
-        }
-        foreach ($redirectUris as $uri) {
-            if (!is_string($uri) || !AppCatalog::owns($app, $uri)) {
-                throw new InvalidInput('redirect_uris', 'invalid');
-            }
-        }
+        $clients = self::configured();
+        if (array_key_exists($id, $clients)) {
+            $name = is_array($clients[$id]) ? $clients[$id]['name'] ?? null : null;
 
-        return $this->store->create('manual', $app['key'], $name, array_values(array_unique($redirectUris)),
-            ['client_secret_basic', 'client_secret_post']);
+            return is_string($name) ? ['app' => null, 'name' => $name] : null;
+        }
+        $client = $this->store->find($id);
+        $app = $client === null ? null : $this->apps->all()[$client['app_key']] ?? null;
+
+        return $app === null ? null : ['app' => $app['key'], 'name' => $app['name']];
+    }
+
+    public static function isConfigured(string $id): bool
+    {
+        return array_key_exists($id, self::configured());
     }
 
     /** Call before issuing a code, so that an unused registration cannot expire during the exchange. */
@@ -68,7 +70,7 @@ final class ClientRegistry
 
     public function markUsed(string $id): void
     {
-        if (!array_key_exists($id, self::configured())) {
+        if (!self::isConfigured($id)) {
             $this->store->markUsed($id);
         }
     }
@@ -97,6 +99,11 @@ final class ClientRegistry
         }
 
         return $client + ['auth_methods' => $methods];
+    }
+
+    public static function allowsUser(array $client, int $userId): bool
+    {
+        return $client['owner'] === null || $client['owner'] === $userId;
     }
 
     public function allowsRedirect(array $client, string $uri): bool

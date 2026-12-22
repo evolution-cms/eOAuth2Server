@@ -10,7 +10,18 @@ use Illuminate\Cache\Repository as Cache;
 use Illuminate\Config\Repository as Config;
 use Illuminate\Container\Container;
 use Illuminate\Database\Capsule\Manager;
+use Illuminate\Contracts\Routing\ResponseFactory;
+use Illuminate\Events\Dispatcher;
+use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Facade;
+use Illuminate\Translation\FileLoader;
+use Illuminate\Translation\Translator;
+use Illuminate\View\Compilers\BladeCompiler;
+use Illuminate\View\Engines\CompilerEngine;
+use Illuminate\View\Engines\EngineResolver;
+use Illuminate\View\Factory;
+use Illuminate\View\FileViewFinder;
+use Symfony\Component\HttpFoundation\Response;
 
 require getenv('EVO_CORE_AUTOLOAD') ?: dirname(__DIR__) . '/vendor/autoload.php';
 spl_autoload_register(static function (string $class): void {
@@ -26,11 +37,88 @@ function evo(): Container
     return Container::getInstance();
 }
 
+/** The parts of Evo's core that the package uses. */
+final class TestCore extends Container
+{
+    public array $settings = [];
+    public array $log = [];
+    public string $version = '3.5.12';
+
+    public function getLocale(): string
+    {
+        return $this['translator']->getLocale();
+    }
+
+    public function setLocale(string $locale): void
+    {
+        $this['translator']->setLocale($locale);
+    }
+
+    public function getConfig(string $name): mixed
+    {
+        return $this->settings[$name] ?? null;
+    }
+
+    public function getVersionData(string $name): string
+    {
+        return $this->version;
+    }
+
+    public function isLoggedIn(string $context): bool
+    {
+        return !empty($_SESSION[$context . 'Validated']);
+    }
+
+    public function hasPermission(string $name, string $context): int
+    {
+        return (int)!empty($_SESSION[$context . 'Permissions'][$name]);
+    }
+
+    public function logEvent(int $id, int $type, string $message, string $source): void
+    {
+        $this->log[] = "$source: $message";
+    }
+}
+
+/** Makes response()->view() render the real pages, compiled to a temporary directory. */
+function renderViews(): void
+{
+    $files = new Filesystem();
+    $compiled = sys_get_temp_dir() . '/eoas-views-' . bin2hex(random_bytes(6));
+    $files->makeDirectory($compiled);
+    register_shutdown_function(static fn() => $files->deleteDirectory($compiled));
+    $engines = new EngineResolver();
+    $engines->register('blade', static fn() => new CompilerEngine(new BladeCompiler($files, $compiled), $files));
+    $views = new Factory($engines, new FileViewFinder($files, []), new Dispatcher());
+    $views->addNamespace('eOpenAuthServer', dirname(__DIR__) . '/views');
+    app()->instance(ResponseFactory::class, new class($views) {
+        public function __construct(private readonly Factory $views)
+        {
+        }
+
+        public function view(string $view, array $data, int $status, array $headers): Response
+        {
+            return new Response($this->views->make($view, $data)->render(), $status, $headers);
+        }
+    });
+}
+
+/** What a page shows besides its Blade expressions. */
+function fixedText(string $view): string
+{
+    $source = (string)file_get_contents(dirname(__DIR__) . "/views/$view.blade.php");
+    foreach (['~\{\{.*?\}\}|\{!!.*?!!\}~s', '~<(style|script|pre)\b.*?</\1>~s', '~@[a-z]+(?: ?(\((?:[^()]|(?1))*\)))?~', '~<[^>]*>~'] as $pattern) {
+        $source = preg_replace($pattern, '', $source);
+    }
+
+    return trim(preg_replace('~\s+~', ' ', $source));
+}
+
 /** Boots an isolated database; MySQL defaults to MyISAM so that missing engine clauses are caught. */
 function boot(array $migrations): Manager
 {
     $mysql = getenv('EOAS_TEST_DB_HOST') !== false;
-    $database = new Manager();
+    $database = new Manager(new TestCore());
     $database->addConnection($mysql ? [
         'driver' => getenv('EOAS_TEST_DB_DRIVER') ?: 'mysql',
         'host' => getenv('EOAS_TEST_DB_HOST'),
@@ -53,6 +141,9 @@ function boot(array $migrations): Manager
     $container->instance('db', $database->getDatabaseManager());
     $container->bind('db.schema', static fn() => $database->getConnection()->getSchemaBuilder());
     $container->instance(RateLimiter::class, new RateLimiter(new Cache(new ArrayStore())));
+    $translations = new FileLoader(new Filesystem(), []);
+    $translations->addNamespace('eOpenAuthServer', dirname(__DIR__) . '/lang');
+    $container->instance('translator', new Translator($translations, 'en'));
     Facade::setFacadeApplication($container);
     foreach ($migrations as $file) {
         migrate($file);

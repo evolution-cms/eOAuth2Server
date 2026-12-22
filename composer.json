@@ -1,21 +1,33 @@
 {
-  "name": "evolution-cms/eopenauthserver",
+  "name": "evolution-cms/eoauth2server",
   "description": "OAuth authorization for Evolution CMS resources",
   "license": "GPL-3.0-or-later",
   "type": "evolutioncms-plugin",
   "require": {
     "php": "^8.3",
+    "ext-curl": "*",
     "evolution-cms/evolution": "^3.5.11"
+  },
+  "conflict": {
+    "evolution-cms/eopenauthserver": "*"
   },
   "autoload": {
     "psr-4": { "EvolutionCMS\\eOpenAuthServer\\": "src/" }
   },
   "scripts": {
     "test": [
+      "php tests/AccessPageTest.php",
       "php tests/AppCatalogTest.php",
+      "php tests/ClientDocumentFetcherTest.php",
+      "php tests/ClientDocumentsTest.php",
       "php tests/ClientRegistrationTest.php",
       "php tests/ClientRegistryTest.php",
-      "php tests/CredentialsTest.php"
+      "php tests/ConnectionsTest.php",
+      "php tests/ConsentTest.php",
+      "php tests/CredentialsTest.php",
+      "php tests/EvoQueryTest.php",
+      "php tests/ManualClientsTest.php",
+      "php tests/TrailingSlashTest.php"
     ]
   },
   "extra": {

@@ -44,6 +44,11 @@ final class CallbackPattern
         return strlen($host) <= 253 && preg_match('~^' . self::HOST . '$~D', $host) === 1;
     }
 
+    public static function isLoopback(string $host): bool
+    {
+        return in_array(strtolower($host), self::LOOPBACK, true);
+    }
+
     public function isExact(): bool
     {
         return $this->wildcards === 0;
@@ -63,7 +68,7 @@ final class CallbackPattern
             && preg_match('~^(?!\.(?:/|$))[A-Za-z0-9._\~-]+(?:/(?!\.(?:/|$))[A-Za-z0-9._\~-]+){' . ($this->wildcards - 1) . '}$~D', $rest) === 1;
     }
 
-    private static function cleanPath(string $path): bool
+    public static function cleanPath(string $path): bool
     {
         return !preg_match('~(?:^|/)(?:\.|%2e){1,2}(?:/|$)|%2f|%5c~iD', $path);
     }

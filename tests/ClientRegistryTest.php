@@ -6,6 +6,7 @@ use EvolutionCMS\eOpenAuthServer\AppCatalog;
 use EvolutionCMS\eOpenAuthServer\ClientRegistry;
 use EvolutionCMS\eOpenAuthServer\ClientStore;
 use EvolutionCMS\eOpenAuthServer\Credentials;
+use EvolutionCMS\eOpenAuthServer\ManualClients;
 
 require __DIR__ . '/bootstrap.php';
 
@@ -13,6 +14,7 @@ $connection = boot([])->getConnection();
 $apps = new AppCatalog();
 $store = new ClientStore();
 $clients = new ClientRegistry();
+$manuals = new ManualClients();
 $callback = 'https://config.example.test/cb';
 
 config()->set('cms.settings.eOpenAuthServer.clients', [
@@ -43,7 +45,12 @@ $foreign = $store->create('dcr', 'chatgpt', '', ['https://evil.example.test/cb']
 verify(!$clients->allowsRedirect($clients->find($foreign['client_id']), 'https://evil.example.test/cb'),
     'A stored callback still has to belong to the application');
 
+verify($client['owner'] === null && ClientRegistry::allowsUser($client, 8), 'Managers share a registered client');
+$ownerless = $store->create('manual', 'gemini', '', ['https://vertexaisearch.cloud.google.com/oauth-redirect'], ['client_secret_post']);
+verify($clients->find($ownerless['client_id']) === null, 'Manual client without an owner');
+
 migrate('2026_12_09_000001_create_eoas_credentials');
+migrate('2026_12_15_000003_add_eoas_credentials_usage');
 $credentials = new Credentials();
 $resource = 'https://site.example.test/mcp/content';
 $code = $credentials->code(['client_id' => $public['client_id'], 'user_id' => 7, 'resource' => $resource, 'scopes' => 'mcp:read'],
@@ -60,21 +67,22 @@ verify($clients->find($public['client_id']) !== null, 'Client returns with its a
 $loopback = $store->create('dcr', 'github', '', ['http://127.0.0.1:33418/'], ['none']);
 verify($clients->allowsRedirect($clients->find($loopback['client_id']), 'http://127.0.0.1:33418/'), 'Loopback listed by the application');
 
-$manual = $clients->createManual('gemini', [], 'Office');
+$manual = $manuals->createForUser(7, 'gemini', [], 'Office');
 $client = $clients->find($manual['client_id']);
 verify($client['redirect_uris'] === ['https://vertexaisearch.cloud.google.com/oauth-redirect'], 'Manual client gets exact callbacks only');
+verify($client['owner'] === 7 && ClientRegistry::allowsUser($client, 7) && !ClientRegistry::allowsUser($client, 8), 'Manual client has an owner');
 verify(password_verify($manual['client_secret'], $client['secret_hash']), 'Manual client secret');
 verify(!str_contains($connection->table('eoas_clients')->get()->toJson(), $manual['client_secret']), 'No plaintext secret persisted');
 $site = 'https://global.consent.azure-apim.net/redirect/';
-$explicit = $clients->createManual('copilot', [$site . 'site']);
+$explicit = $manuals->createForUser(7, 'copilot', [$site . 'site']);
 verify($clients->find($explicit['client_id'])['redirect_uris'] === [$site . 'site'], 'Manual client with a callback');
-rejects(fn() => $clients->createManual('copilot'), 'redirect_uris: required', 'Application without exact callbacks');
-rejects(fn() => $clients->createManual('copilot', [$site . '*']), 'redirect_uris: invalid', 'Pattern as a callback');
-rejects(fn() => $clients->createManual('gemini', [$uri]), 'redirect_uris: invalid', 'Callback of another application');
-rejects(fn() => $clients->createManual('missing'), 'app: unknown', 'Unknown application');
+rejects(fn() => $manuals->createForUser(7, 'copilot'), 'redirect_uris: required', 'Application without exact callbacks');
+rejects(fn() => $manuals->createForUser(7, 'copilot', [$site . '*']), 'redirect_uris: invalid', 'Pattern as a callback');
+rejects(fn() => $manuals->createForUser(7, 'gemini', [$uri]), 'redirect_uris: invalid', 'Callback of another application');
+rejects(fn() => $manuals->createForUser(7, 'missing'), 'app: unknown', 'Unknown application');
 
 $custom = $apps->add('Custom', ['https://app.example.test/cb']);
-$orphan = $clients->createManual($custom);
+$orphan = $manuals->createForUser(7, $custom);
 $connection->table('eoas_apps')->where('app_key', $custom)->delete();
 verify($clients->find($orphan['client_id']) === null, 'Client of a removed application');
 
