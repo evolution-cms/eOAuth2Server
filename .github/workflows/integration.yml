@@ -20,7 +20,8 @@ env:
 
 jobs:
   stand:
-    runs-on: ubuntu-latest
+    # Playwright 1.56.0 has no Chromium headless shell for Ubuntu 26.04.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - name: Checkout eOAuth2Server
@@ -70,6 +71,15 @@ jobs:
 
       - name: OAuth and MCP smoke test
         run: python3 eoas/docker/smoke.py | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Follow approval and denial redirects in Chromium
+        shell: bash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/browser"
+          source "$RUNNER_TEMP/browser/bin/activate"
+          python -m pip install playwright==1.56.0
+          python -m playwright install --with-deps --only-shell chromium
+          python eoas/docker/consent_browser.py | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Stand logs
         if: failure()

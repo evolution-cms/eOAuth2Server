@@ -16,3 +16,10 @@ composer optimize
 - If the old name is required elsewhere (the root `composer.json` or another package), `package:removerequire` does not remove it. `composer why evolution-cms/eopenauthserver` shows who needs it; update that first.
 
 Checked on Evolution CMS 3.5.11, from `evolution-cms/eopenauthserver` 0.1.0 to `evolution-cms/eoauth2server` 0.2.0.
+
+## Chromium stays on the approval page
+
+In 0.1.0, Chromium can block the redirect to another site after either button because the
+approval page sets `form-action 'self'`. The server can send a redirect even though the client
+never receives a request. Version 0.2.0 updated the policy for the registered callback's scheme.
+After upgrading, check both buttons with the [Chromium demo test](development.md#consent-redirects-in-chromium).
