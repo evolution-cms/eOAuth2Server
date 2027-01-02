@@ -20,7 +20,8 @@ env:
 
 jobs:
   stand:
-    runs-on: ubuntu-latest
+    # Playwright 1.56.0 has no Chromium headless shell for Ubuntu 26.04.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - name: Checkout eOAuth2Server
