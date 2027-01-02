@@ -7,7 +7,8 @@ return [
         'demo' => [
             'name' => 'ChatGPT OAuth demo',
             'auth_method' => 'none',
-            'redirect_uris' => ['http://127.0.0.1:8390/callback'],
+            // The browser test uses a different host so the client never receives the manager cookie.
+            'redirect_uris' => ['http://127.0.0.1:8390/callback', 'http://localhost:8390/callback'],
         ],
         'demo-confidential' => [
             'name' => 'ChatGPT confidential client demo',

@@ -4,6 +4,23 @@
 
 Point `EMCP_SOURCE` at the eMCP OAuth checkout. Run `docker.exe compose -f docker/compose.yaml up --build -d` from this repository and wait for Evo to finish the initial install. The demo manager is available at `http://127.0.0.1:8399/manager/`. Run `python docker/smoke.py` to exercise login, consent, discovery, PKCE, MCP calls, scope enforcement, refresh rotation, dynamic registration, a client document, switching an application off, the manager pages and the return to the approval. The stand adds an application whose client document it serves itself on loopback. `smoke.py` needs `EOAS_DEMO_URL` when the port is not 8399.
 
+## Consent redirects in Chromium
+
+The HTTP smoke test checks the redirect response. Chromium also applies the approval page's
+`form-action` policy while following it. To verify that the browser reaches the client after
+both approval and denial, run these commands in a Python virtual environment with the demo running:
+
+```sh
+python -m pip install playwright==1.56.0
+python -m playwright install --only-shell chromium
+python docker/consent_browser.py
+```
+
+The test starts a local callback server on port 8390. The issuer uses `127.0.0.1` and the client
+uses `localhost` so their cookies stay separate. Set `EOAS_DEMO_PORT` if the issuer uses a port
+other than 8399. For an existing demo, make sure its `demo` client lists
+`http://localhost:8390/callback` as in [demo-config.php](../docker/demo-config.php).
+
 ## Unit tests
 
 Run the unit tests with `EVO_CORE_AUTOLOAD` pointing at the demo installation's Composer autoloader: execute `composer test`, or a single file such as `php tests/CredentialsTest.php`.
